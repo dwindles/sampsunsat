@@ -11,6 +11,14 @@ This folder is the working copy. The older RetroSat app in `..\nick-cable` is se
 and can stay open at the same time. Double-click `run-dev.bat` to open SampsunSat
 straight from the source files, and close and reopen it to see changes.
 
+## Download
+
+**[Get the latest SampsunSat for Windows](https://github.com/dwindles/sampsunsat/releases/latest)**: download
+the `windows-portable.zip`, unzip it anywhere and run `SampsunSat.exe`. No installer. If Windows says
+"unrecognized app": More info › Run anyway. After that it updates itself.
+
+New in 2.3.0: old taped cable on channels 900 to 909, from the Internet Archive's VHS Vault.
+
 ## Keys
 
 | Key | Does |
@@ -72,13 +80,31 @@ playlist link (`.m3u`), like in VLC, with an optional name. They join the guide 
 up under "my channels". Playlists can carry a referrer or user agent per channel
 (`#EXTVLCOPT:http-referrer=`, `http-user-agent=`, or Kodi's `url|User-Agent=…`) and the
 relay passes it along. Playlists are read again at every launch, since their links often
-expire. Saved in `mine.json` in the app's cache folder, on this computer only; in a watch
-party, guests who don't have the host's own channel get a note and stay where they are.
+expire. Saved in `mine.json` in the app's cache folder, on this computer only. In a watch
+party, guests following the host automatically get the host's own channel added and tuned
+(no button) when the host is on it; guests who've turned following off are left alone.
+
+Shared channels (universal): the author (the one build signed in to GitHub, via `gh`) can
+turn on Settings › my channels › "share my channels with everyone". That publishes their
+custom channels to `shared.m3u` in the repo, and every copy pulls it on start and every
+6 hours into a "shared channels ;3" guide list — so a channel the author adds shows up for
+everyone. Only the author's build can publish; the rest just read. Anyone can hide the
+list (Shift+H on the category). Friends' builds have no `gh`, so they can't publish.
 
 Watch party traffic: ntfy.sh allows each person (IP) 250 messages a day. A channel change
 is one message from the host (people following don't send any), chat and reactions are
 one each, and a "still here" goes out only after 4 quiet minutes. If the relay drops,
 everyone reconnects by themselves and catches back up to the host's channel.
+
+Watch party traffic: ntfy.sh allows each person (IP) 250 messages a day. A channel change
+is one message from the host (people following don't send any), chat and reactions are
+one each, and a "still here" goes out only after 4 quiet minutes. If the relay drops,
+everyone reconnects by themselves and catches back up to the host's channel.
+
+Old tapes (900s): home recordings of cable (commercial breaks, promos, idents) from the Internet
+Archive's VHS Vault, https://archive.org/details/vhsvault. Each channel loops its tapes on a clock
+and plays them straight from archive.org; `B` rewinds the current tape. `node tools/make-tapes.js`
+rebuilds the list (tapes.json).
 
 ## Dev tools
 
@@ -107,12 +133,14 @@ Friends get the zip from `dist\<version>\`: they unzip it anywhere and double-cl
 first time, since the exe isn't signed: More info › Run anyway.
 
 Updates: copies from 2.2.0 on check the GitHub releases of `updateRepo` in package.json
-(now `dwindles/sampsunsat`) at start and every 6 hours. To ship an update, bump
-`version` in package.json and run `npm run release -- --publish`. If Electron is the same,
-each copy quietly downloads the new `app-<version>.asar` (about 8 MB, checked against its
-SHA-256) into `%APPDATA%\RetroSat Party\updates` and says "restart now"; `main.js` runs
-the newest one it finds there. A release on a new Electron needs the whole zip, so the
-app shows a "get it" link to the release page instead. Settings › about shows the version.
+(now `dwindles/sampsunsat`) at start and every 6 hours. To ship an update, bump `version`
+in package.json and run `npm run release -- --publish`. If Electron is the same, each copy
+quietly downloads the new `app-<version>.asar` (about 8 MB, checked against its SHA-256)
+into `%APPDATA%\RetroSat Party\updates`; `main.js` runs the newest one it finds there, so
+the update goes in by itself the next time the app is opened — no prompt, just a small
+"updated to X" note afterward. Settings › about shows the version and has an optional
+"restart now". A release on a new Electron needs the whole zip, so the app shows a "get it"
+link to the release page instead.
 
 `node server.js` (or `start-retrosat.bat`) runs it in a web browser at
 http://127.0.0.1:8788 instead.
