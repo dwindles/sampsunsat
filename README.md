@@ -13,6 +13,10 @@ straight from the source files, and close and reopen it to see changes.
 
 ## Download
 
+**[Use it in your browser](https://dwindles.github.io/sampsunsat/)**: the old tapes and about 145 bonus
+channels, nothing to install. The Windows app adds Pluto TV's ~480 channels, the phone remote, your own
+channels and the Discord status.
+
 **[Get the latest SampsunSat for Windows](https://github.com/dwindles/sampsunsat/releases/latest)**: download
 the `windows-portable.zip`, unzip it anywhere and run `SampsunSat.exe`. No installer. If Windows says
 "unrecognized app": More info › Run anyway. After that it updates itself.
@@ -125,6 +129,7 @@ npm install
 npm start                      # run the desktop app from source
 npm run release                # build dist\<version>\: the portable zip, app-<version>.asar, latest.json
 npm run release -- --publish   # the same, then post it as a GitHub release (needs gh, signed in)
+npm run site -- --publish      # rebuild the browser version and put it on GitHub Pages
 npm run icon                   # regenerate the icons from build\logo-source.webp
 ```
 
