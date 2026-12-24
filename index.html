@@ -1,0 +1,3350 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SampsunSat</title>
+<link rel="icon" href="logo.png">
+<style>
+  /* Glass recipe from steam-liquidglass: charcoal tint, 15-20px blur, lit top edge, soft depth shadow. */
+  :root {
+    --tint: 12, 14, 20;
+    --op: .55;
+    --blur: 20px;
+    --r: 14px;
+    --r-in: 8px;
+    --rim: inset 0 1px 0 rgba(255, 255, 255, .18), inset 0 0 0 1px rgba(255, 255, 255, .07), 0 8px 28px rgba(0, 0, 0, .45);
+    --rim-in: inset 0 1px 0 rgba(255, 255, 255, .1), inset 0 0 0 1px rgba(255, 255, 255, .05);
+    --text: #f3f4f7;
+    --muted: rgba(236, 239, 245, .64);
+    --faint: rgba(236, 239, 245, .38);
+    --accent: #7fdcff;
+    --sel: rgba(255, 255, 255, .92);
+    --sel-text: #0d0f14;
+    --cell: rgba(255, 255, 255, .07);
+    --cell-hover: rgba(255, 255, 255, .12);
+    --cell-dim: rgba(255, 255, 255, .03);
+    --line: rgba(255, 255, 255, .08);
+    --font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+    --font-display: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+    --chw: 124px;
+    --rowh: 36px;
+    --gap: 3px;
+    --edge: 12px;
+    --party-w: min(300px, calc(100vw - 2 * var(--edge)));
+    /* Desktop app: height of the strip Windows' min/max/close buttons sit in, and their width on the right. Both 0 in a browser. */
+    --tb-h: env(titlebar-area-height, 0px);
+    --tb-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw));
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; margin: 0; background: #08090d; color: var(--text); font: 14px/1.35 var(--font); font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
+  button { font: inherit; color: inherit; cursor: pointer; background: none; border: 0; padding: 0; }
+  /* thin, mostly see-through scrollbars everywhere (guide, chat, search, settings) */
+  * { scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .14) transparent; }
+  input { font: inherit; color: inherit; }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .panel { background-color: rgba(var(--tint), var(--op)); background-image: var(--noise, none);
+           -webkit-backdrop-filter: blur(var(--blur)) saturate(125%); backdrop-filter: blur(var(--blur)) saturate(125%);
+           border-radius: var(--r); box-shadow: var(--rim); }
+  /* Settings › look › glass noise: a fine grain over every glass panel */
+  :root[data-noise="light"] { --noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+  :root[data-noise="strong"] { --noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .2 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+
+  /* ---------- settings ---------- */
+  /* a plain list of rows: label on the left, control on the right */
+  #settings { --op: .8; position: absolute; top: max(7vh, calc(var(--tb-h) + var(--edge))); left: 50%; z-index: 46;
+              width: min(340px, calc(100vw - 2 * var(--edge))); max-height: calc(100vh - max(7vh, calc(var(--tb-h) + var(--edge))) - 20px);
+              overflow-y: auto; transform: translateX(-50%); font-size: 13px; }
+  .st-head { display: flex; align-items: center; height: 36px; padding: 0 5px 0 14px; }
+  .st-title { flex: 1; font-weight: 600; }
+  #st-close { width: 26px; height: 26px; border-radius: 6px; font-size: 18px; line-height: 1; color: var(--muted); }
+  #st-close:hover { color: var(--text); background: var(--cell); }
+  .st-sec { padding: 4px 14px 8px; box-shadow: inset 0 1px 0 var(--line); }
+  .st-sec h3 { margin: 4px 0 0; font-size: 11px; font-weight: 600; color: var(--faint); }
+  .st-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 30px; cursor: pointer; }
+  .st-row input[type="checkbox"] { width: 14px; height: 14px; margin: 0; accent-color: #d9dce3; cursor: pointer; }
+  .st-select { appearance: none; min-width: 112px; padding: 3px 22px 3px 8px; border: 0; border-radius: 6px; color: var(--text); font: 12px var(--font);
+               background: var(--cell) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5'%3E%3Cpath d='M0 0l4 5 4-5z' fill='%23a9aeb8'/%3E%3C/svg%3E") no-repeat right 8px center;
+               color-scheme: dark; cursor: pointer; }
+  .st-select:hover { background-color: var(--cell-hover); }
+  #st-custom { width: 100%; margin: 2px 0; padding: 5px 8px; border: 0; border-radius: 6px; background: var(--cell); font-size: 12px; }
+  .st-note { margin: 2px 0 2px; font-size: 11px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rm-box { display: flex; align-items: center; gap: 10px; margin: 4px 0 2px; }
+  #rm-qr { flex: none; width: 92px; height: 92px; border-radius: 6px; background: #fff; overflow: hidden; }
+  #rm-qr svg { display: block; width: 100%; height: 100%; }
+  .rm-text { min-width: 0; font-size: 11px; color: var(--faint); }
+  #rm-url { display: block; margin-bottom: 4px; font: 11px/1.3 Consolas, monospace; color: var(--muted); word-break: break-all; user-select: text; }
+  #rm-new { margin-top: 4px; font-size: 11px; color: var(--muted); text-decoration: underline; }
+  #rm-new:hover { color: var(--text); }
+  .my-form { display: grid; gap: 4px; margin: 4px 0; }
+  .my-form input { width: 100%; min-width: 0; padding: 5px 8px; border: 0; border-radius: 6px; background: var(--cell); font-size: 12px; }
+  .my-row { display: flex; gap: 4px; }
+  #my-add { flex: none; padding: 0 12px; border-radius: 6px; background: var(--cell-hover); font-size: 12px; font-weight: 600; }
+  #my-add:hover { background: rgba(255, 255, 255, .18); }
+  #my-add:disabled { opacity: .5; cursor: wait; }
+  .my-list { margin: 2px 0 0; padding: 0; list-style: none; }
+  .my-list li { display: flex; align-items: center; gap: 8px; min-height: 26px; font-size: 12px; }
+  .my-list .nm { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .my-list .ct { color: var(--faint); }
+  .my-list button { width: 20px; height: 20px; border-radius: 5px; font-size: 15px; line-height: 1; color: var(--muted); }
+  .my-list button:hover { color: var(--text); background: var(--cell); }
+
+  /* clip, not hidden: focusing an input in a panel that's still sliding in must not scroll the screen */
+  #tv { position: fixed; inset: 0; background: #000; overflow: hidden; overflow: clip; }
+  #tv.idle { cursor: none; }
+  video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; transition: opacity .3s ease-out; }
+  video.pip { z-index: 30; right: auto; bottom: auto; border-radius: var(--r-in); }
+  #tv.zapping video { opacity: 0; transition-duration: .08s; }
+  /* the current picture, tiny and blurred, as the light behind the guide's glass */
+  #ambient { position: absolute; left: -10%; top: -10%; width: 120%; height: 120%; z-index: 19; filter: blur(60px) saturate(1.5);
+             opacity: 0; transition: opacity .4s; pointer-events: none; }
+  #ambient.on { opacity: .8; }
+  .dot { display: inline-block; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--c); }
+
+  /* ---------- title bar (desktop app) ---------- */
+  /* Where you drag the window. Shows with the remote bar; the guide's own top row replaces it. */
+  #titlebar { position: absolute; top: 0; left: 0; right: 0; z-index: 60; display: flex; align-items: center; height: var(--tb-h); overflow: hidden;
+              padding: 0 calc(var(--tb-right) + 8px) 0 14px; font-size: 12px; font-weight: 600; color: var(--muted);
+              -webkit-app-region: drag; opacity: 0; transition: opacity .2s; }
+  #titlebar::before { content: ""; position: absolute; inset: 0; z-index: -1; background: rgba(var(--tint), .45);
+                      -webkit-backdrop-filter: blur(var(--blur)); backdrop-filter: blur(var(--blur)); box-shadow: inset 0 -1px 0 var(--line); }
+  #tv.show-controls #titlebar { opacity: 1; }
+  /* the power screen stands on its own: no remote bar, and the title strip stays invisible (still draggable) */
+  #tv:not(.powered) #controls { display: none; }
+  #tv:not(.powered) #titlebar { opacity: 0; }
+  #tv.guide-open #titlebar { display: none; }
+  #titlebar .mark { width: 16px; height: 16px; margin-right: 8px; }
+
+  /* ---------- channel banner ---------- */
+  #banner { position: absolute; left: var(--edge); right: var(--edge); bottom: 18px; max-width: 760px; margin: 0 auto; z-index: 10;
+            display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 16px; padding: 12px 16px;
+            opacity: 0; transform: translateY(6px); transition: opacity .2s ease-out, transform .2s ease-out, bottom .2s; pointer-events: none; }
+  #banner.on { opacity: 1; transform: none; }
+  #tv.show-controls #banner { bottom: 64px; }
+  #tv.party-open #banner { right: calc(var(--party-w) + 2 * var(--edge)); margin: 0; }
+  .b-chan { display: flex; flex-direction: column; gap: 3px; min-width: 62px; }
+  #b-num { font: 600 30px/1 var(--font-display); }
+  #b-call { font-size: 12px; font-weight: 600; letter-spacing: .06em; color: var(--muted); }
+  .b-prog { min-width: 0; }
+  #b-title { font: 600 19px/1.2 var(--font-display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #b-sub { min-height: 1.35em; margin-top: 1px; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .b-time { display: flex; align-items: center; gap: 8px; margin-top: 7px; font-size: 12px; color: var(--muted); }
+  .bar { flex: 1; max-width: 260px; height: 3px; border-radius: 2px; background: rgba(255, 255, 255, .14); overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 0; background: var(--accent); }
+  #b-next { margin-top: 5px; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #b-next b, #b-with b { color: var(--text); font-weight: 600; }
+  #b-with { display: flex; align-items: center; gap: 5px; margin-top: 4px; font-size: 12px; color: var(--muted); }
+  .b-clock { display: flex; flex-direction: column; text-align: right; }
+  #b-clock { font: 600 17px var(--font-display); }
+  #b-date { margin-top: 1px; font-size: 12px; color: var(--muted); }
+
+  /* ---------- number entry, volume, signal ---------- */
+  #entry { position: absolute; top: calc(var(--edge) + var(--tb-h)); left: var(--edge); z-index: 40; display: none; min-width: 120px; padding: 8px 14px; }
+  #entry.on { display: block; }
+  #entry-num { display: block; font: 600 26px var(--font-display); letter-spacing: .12em; }
+  #entry-name { display: block; min-height: 1.35em; font-size: 12px; color: var(--muted); }
+  #volbox { position: absolute; top: calc(var(--edge) + var(--tb-h)); right: var(--edge); z-index: 40; display: none; align-items: center; gap: 10px; padding: 8px 12px; font-size: 12px; }
+  #volbox.on { display: flex; }
+  #vol-label { min-width: 42px; color: var(--muted); }
+  #vol-bar { display: block; width: 120px; height: 3px; border-radius: 2px; background: rgba(255, 255, 255, .14); overflow: hidden; }
+  #vol-bar i { display: block; height: 100%; background: var(--text); }
+  #vol-num { min-width: 3ch; text-align: right; font-weight: 600; }
+  #signal { position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%); z-index: 35; display: none; width: min(340px, 90vw); padding: 14px 18px; }
+  #signal.on { display: flex; align-items: center; gap: 14px; }
+  #signal-cat { flex: none; width: 64px; height: 64px; }
+  #signal-ch { display: block; font-size: 12px; color: var(--muted); }
+  #signal-msg { display: block; margin-top: 3px; font: 600 17px var(--font-display); }
+  #signal-sub { display: block; margin-top: 3px; font-size: 13px; color: var(--muted); }
+  #signal-sub:empty { display: none; }
+
+  /* ---------- guide ---------- */
+  #guide { position: absolute; inset: 0; z-index: 20; display: none; grid-template-rows: auto minmax(0, 30%) minmax(0, 1fr) auto; gap: 8px;
+           padding: var(--edge); background: rgba(8, 9, 13, .5); }
+  #guide.on { display: grid; }
+  /* in the desktop app this row is the title bar: pulled up to the window edge, draggable, clear of the window buttons */
+  .g-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; height: max(28px, var(--tb-h));
+           margin-top: calc(-1 * min(var(--edge), var(--tb-h))); padding: 0 calc(4px + var(--tb-right)) 0 4px; -webkit-app-region: drag; }
+  .g-top button { -webkit-app-region: no-drag; }
+  .g-name { display: flex; align-items: center; gap: 7px; font-weight: 600; color: var(--muted); }
+  .mark { flex: none; width: 18px; height: 18px; }
+  .theme { display: flex; align-items: center; gap: 2px; }
+  .theme button { width: 26px; height: 26px; border-radius: var(--r-in); font-size: 18px; line-height: 1; color: var(--muted); }
+  .theme button:hover { color: var(--text); background: var(--cell); }
+  #theme-name { min-width: 14ch; text-align: center; font-weight: 600; }
+  #g-clock { font-weight: 600; color: var(--muted); white-space: nowrap; }
+
+  .g-info { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 14px; min-height: 0; padding: 12px; }
+  #gi-art { height: 100%; max-height: 132px; aspect-ratio: 1; object-fit: cover; border-radius: var(--r-in); background: var(--cell); }
+  .g-desc { min-width: 0; overflow: hidden; }
+  .g-chan { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--muted); font-size: 13px; }
+  #gi-num { color: var(--text); font-weight: 600; }
+  #gi-call { font-weight: 600; letter-spacing: .05em; }
+  #gi-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #gi-title { margin: 5px 0 2px; font: 600 clamp(18px, 2vw, 24px)/1.2 var(--font-display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #gi-meta { min-height: 1.35em; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #gi-meta b { color: var(--accent); font-weight: 600; }
+  #gi-desc { max-width: 66ch; margin: 6px 0 0; font-size: 13px; color: rgba(236, 239, 245, .8); line-height: 1.4;
+             display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .g-pipframe { position: relative; height: 100%; aspect-ratio: 16 / 9; max-width: 36vw; border-radius: var(--r-in); background: #000; }
+  #pip-slot { position: absolute; inset: 0; }
+
+  .g-grid { display: flex; flex-direction: column; min-height: 0; padding: 6px 8px 8px; }
+  .g-head { display: grid; grid-template-columns: var(--chw) 1fr; gap: var(--gap); flex: none; height: 24px; margin-bottom: var(--gap); padding-right: var(--sb, 0px);
+            font-size: 12px; font-weight: 600; color: var(--faint); }
+  .g-date { display: flex; align-items: center; padding: 0 8px; white-space: nowrap; overflow: hidden; }
+  .g-slots { position: relative; overflow: hidden; }
+  .g-slots span { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; padding-left: 10px; }
+  /* a real scrolling list: smooth wheel/trackpad scrolling that settles on whole rows */
+  .g-body { position: relative; display: flex; flex: 1; min-height: 0; }
+  .g-rows { flex: 1; min-width: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scroll-snap-type: y proximity; }
+  .g-rows:hover { scrollbar-color: rgba(255, 255, 255, .32) transparent; }
+  .g-now { position: absolute; top: 0; bottom: 0; z-index: 2; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--accent); opacity: .8; pointer-events: none;
+           left: calc(var(--chw) + var(--gap) + (100% - var(--chw) - var(--gap) - var(--sb, 0px)) * var(--f)); }
+  .g-row { display: grid; grid-template-columns: var(--chw) 1fr; gap: var(--gap); height: var(--rowh); margin-bottom: var(--gap); scroll-snap-align: start; }
+  .g-ch { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0 8px; border-radius: var(--r-in); text-align: left; color: var(--muted); }
+  .g-ch b { min-width: 3ch; font: 600 15px var(--font-display); color: var(--text); }
+  .g-ch .call { font-size: 12px; font-weight: 600; letter-spacing: .05em; white-space: nowrap; overflow: hidden; }
+  .g-ch .dots { display: flex; gap: 3px; margin-left: auto; }
+  .g-ch .fav, .s-title .fav { color: var(--accent); font-size: 11px; }
+  #b-call.fav::after { content: " ★"; color: var(--accent); }
+  .g-ch:hover { background: var(--cell-dim); }
+  .g-row.sel .g-ch { background: var(--cell); color: var(--text); }
+  .g-row.on-air .g-ch .call::before { content: ""; display: inline-block; width: 5px; height: 5px; margin: 0 5px 1px 0; border-radius: 50%; background: var(--accent); vertical-align: middle; }
+  .g-line { position: relative; min-width: 0; }
+  .g-cell { position: absolute; top: 0; bottom: 0; padding: 0 10px; border-radius: var(--r-in); background: var(--cell); box-shadow: var(--rim-in);
+            text-align: left; line-height: var(--rowh); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: background .12s; }
+  .g-cell:hover { background: var(--cell-hover); }
+  .g-cell.tba { background: var(--cell-dim); box-shadow: none; color: var(--faint); }
+  .g-cell.sel { background: var(--sel); box-shadow: none; color: var(--sel-text); font-weight: 600; }
+  .g-empty { padding: 24px; text-align: center; color: var(--muted); }
+
+  .g-hints { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 18px; padding: 0 4px; font-size: 12px; color: var(--faint); }
+  .g-hints b { margin-right: 5px; color: var(--muted); font-weight: 600; }
+  .g-hints button:hover, .g-hints button:hover b { color: var(--text); }
+
+  /* ---------- remote bar ---------- */
+  #controls { position: absolute; left: 50%; bottom: var(--edge); z-index: 15; display: flex; align-items: center; height: 40px; padding: 0 5px;
+              font-size: 13px; opacity: 0; transform: translate(-50%, 6px); transition: opacity .2s, transform .2s, left .25s; pointer-events: none; }
+  #tv.show-controls #controls { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+  #tv.guide-open #controls { display: none; }
+  #tv.party-open #controls { left: calc((100% - var(--party-w) - var(--edge)) / 2); }
+  .c-group { display: flex; align-items: center; gap: 1px; }
+  .c-group + .c-group { margin-left: 5px; padding-left: 5px; box-shadow: inset 1px 0 0 var(--line); }
+  #controls button { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 9px; border-radius: var(--r-in); font-weight: 600; color: var(--muted); white-space: nowrap; }
+  #controls button:hover { color: var(--text); background: var(--cell); }
+  #controls button[aria-pressed="true"] { color: var(--accent); }
+  #btn-party.live { color: var(--text); }
+  #btn-party.live::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+  #controls label { display: flex; align-items: center; gap: 6px; padding: 0 8px; color: var(--muted); font-weight: 600; }
+  #vol { width: 84px; accent-color: var(--text); }
+
+  /* ---------- watch party panel ---------- */
+  #party { --op: .62; position: absolute; top: calc(var(--edge) + var(--tb-h)); right: var(--edge); bottom: var(--edge); z-index: 18; display: flex; flex-direction: column;
+           width: var(--party-w); overflow: hidden; transform: translateX(calc(100% + 2 * var(--edge))); transition: transform .25s cubic-bezier(.2, .8, .2, 1); }
+  #party.on { transform: none; }
+  #tv.guide-open #party { display: none; }
+  .p-head { display: flex; align-items: center; gap: 4px; height: 44px; padding: 0 6px 0 14px; flex: none; }
+  .p-title { flex: 1; font: 600 15px var(--font-display); }
+  .p-head button { height: 28px; padding: 0 8px; border-radius: var(--r-in); color: var(--muted); font-weight: 600; }
+  .p-head button:hover { color: var(--text); background: var(--cell); }
+  #p-close { font-size: 20px; line-height: 1; }
+  .p-body { padding: 2px 14px 14px; overflow-y: auto; }
+  .p-label { display: block; margin-bottom: 5px; font-size: 12px; font-weight: 600; color: var(--muted); }
+  .p-input { width: 100%; padding: 8px 10px; border: 0; border-radius: var(--r-in); background: var(--cell); box-shadow: var(--rim-in); }
+  .p-input::placeholder { color: var(--faint); }
+  .p-btn { padding: 8px 14px; border-radius: var(--r-in); background: var(--cell); box-shadow: var(--rim-in); font-weight: 600; white-space: nowrap; }
+  .p-btn:hover { background: var(--cell-hover); }
+  .p-btn.primary { width: 100%; margin-top: 10px; background: var(--sel); box-shadow: none; color: var(--sel-text); }
+  .p-btn.primary:hover { background: #fff; }
+  .p-or { margin: 16px 0 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
+  .p-join { display: flex; gap: 6px; }
+  #p-code { letter-spacing: .12em; text-transform: uppercase; }
+  #p-code::placeholder { letter-spacing: normal; text-transform: none; }
+  .p-note { margin: 14px 0 0; font-size: 12px; line-height: 1.45; color: var(--faint); }
+  .p-error { margin: 8px 0 0; font-size: 12px; color: #ffb4a8; }
+  .p-error:empty { display: none; }
+
+  #p-room { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+  .p-code-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; padding: 0 14px 10px; }
+  #p-code-show { font: 600 22px/1.1 var(--font-display); letter-spacing: .08em; }
+  #p-status { margin-top: 1px; font-size: 12px; color: var(--muted); }
+  .p-follow { display: flex; align-items: center; gap: 7px; padding: 0 14px 10px; font-size: 13px; cursor: pointer; }
+  .p-follow input { width: 14px; height: 14px; accent-color: var(--accent); }
+  .p-vote { display: flex; gap: 6px; padding: 0 14px 10px; }
+  .p-vote .p-input { padding: 6px 8px; font-size: 12px; }
+  .p-vote .p-btn { padding: 6px 10px; font-size: 12px; }
+  .p-people { margin: 0; padding: 5px 0; list-style: none; box-shadow: inset 0 1px 0 var(--line), inset 0 -1px 0 var(--line); flex: none; max-height: 30%; overflow-y: auto; }
+  .p-people li { display: flex; align-items: center; gap: 8px; padding: 4px 14px; text-align: left; }
+  .p-people button { display: contents; text-align: left; }
+  .p-people .who { flex: 1; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .p-people .tag { font-size: 11px; font-weight: 600; color: var(--faint); }
+  .p-people .on { font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .p-people button:hover .on { color: var(--text); }
+  .p-chat { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; padding: 8px 14px; font-size: 13px; line-height: 1.4; }
+  .p-chat .msg b { margin-right: 5px; color: var(--c); font-weight: 600; }
+  .p-chat .msg span { overflow-wrap: anywhere; }
+  .p-chat .sys { font-size: 12px; color: var(--faint); }
+  .p-compose { flex: none; padding: 8px 10px 10px; box-shadow: inset 0 1px 0 var(--line); }
+  .p-reacts { display: flex; gap: 1px; margin-bottom: 6px; }
+  .p-reacts button { padding: 3px 6px; border-radius: var(--r-in); font-size: 17px; line-height: 1.2; }
+  .p-reacts button:hover { background: var(--cell); }
+
+  /* ---------- chat toasts + reactions over the picture ---------- */
+  #toasts { position: absolute; left: var(--edge); top: 12vh; z-index: 26; display: flex; flex-direction: column; align-items: flex-start; gap: 5px;
+            max-width: min(380px, 70vw); pointer-events: none; }
+  .toast { --op: .6; padding: 6px 11px; border-radius: 12px; font-size: 13px; animation: toast-in .2s ease-out; }
+  .toast b { margin-right: 5px; color: var(--c); font-weight: 600; }
+  .toast.sys { color: var(--muted); font-size: 12px; }
+  .toast.out { opacity: 0; transition: opacity .4s; }
+  @keyframes toast-in { from { opacity: 0; transform: translateY(4px); } }
+  /* over the guide, chat pops up in the corner instead of on top of the show info */
+  #tv.guide-open #toasts { top: auto; left: auto; right: calc(var(--edge) * 2); bottom: 40px; align-items: flex-end; }
+  #reactions { position: absolute; right: 5vw; bottom: 12vh; z-index: 12; width: 100px; height: 55vh; pointer-events: none; }
+  #tv.party-open #reactions { right: calc(var(--party-w) + 3vw); }
+  .rx { position: absolute; bottom: 0; font-size: 30px; line-height: 1; animation: rise 2.6s cubic-bezier(.2, .7, .3, 1) forwards; }
+  .rx::after { content: ""; position: absolute; left: 50%; bottom: -7px; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: var(--c); }
+  @keyframes rise { 0% { transform: translateY(0) scale(.6); opacity: 0; } 12% { opacity: 1; transform: translateY(-4vh) scale(1.05); }
+                    100% { transform: translateY(-48vh) scale(1); opacity: 0; } }
+
+  /* ---------- search ---------- */
+  #search { --op: .72; position: absolute; top: max(8vh, calc(var(--tb-h) + var(--edge))); left: 50%; z-index: 45; display: flex; flex-direction: column;
+            width: min(620px, calc(100vw - 2 * var(--edge))); max-height: 78vh; overflow: hidden; transform: translateX(-50%); }
+  .s-bar { display: flex; align-items: center; gap: 10px; flex: none; height: 44px; padding: 0 14px; box-shadow: inset 0 -1px 0 var(--line); }
+  .s-bar svg { flex: none; width: 16px; height: 16px; color: var(--muted); }
+  #s-input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: none; font-size: 15px; }
+  #s-input:focus-visible { outline: none; }
+  #s-input::placeholder { color: var(--faint); }
+  .s-results { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 6px 6px; }
+  .s-group { padding: 10px 8px 4px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--faint); }
+  .s-item { display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; align-items: center; gap: 10px; width: 100%; padding: 6px 8px;
+            border-radius: var(--r-in); text-align: left; }
+  .s-item.sel { background: var(--cell-hover); box-shadow: var(--rim-in); }
+  .s-lead { display: grid; place-items: center; width: 38px; height: 38px; overflow: hidden; border-radius: 6px; background: var(--cell);
+            font: 600 13px var(--font-display); color: var(--muted); }
+  .s-lead img { width: 100%; height: 100%; object-fit: cover; }
+  .s-main { min-width: 0; }
+  .s-title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .s-sub { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .s-side { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .s-side b { color: var(--text); font-weight: 600; }
+  .s-side .live { color: var(--accent); font-weight: 600; }
+  .s-side.airing { display: block; max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
+  #search mark { background: none; color: var(--accent); }
+  .s-note { padding: 16px 10px; font-size: 13px; line-height: 1.45; color: var(--muted); }
+  .s-foot { display: flex; flex-wrap: wrap; gap: 2px 16px; flex: none; padding: 7px 14px; font-size: 11px; color: var(--faint); box-shadow: inset 0 1px 0 var(--line); }
+  .s-foot b { margin-right: 4px; color: var(--muted); font-weight: 600; }
+
+  /* ---------- easter eggs: Flaticon icons, tinted to the theme with CSS masks ---------- */
+  .ico { display: inline-block; flex: none; width: 1em; height: 1em; background: currentColor;
+         -webkit-mask: var(--src) center / contain no-repeat; mask: var(--src) center / contain no-repeat; }
+  #critters { position: absolute; inset: 0; z-index: 11; overflow: hidden; pointer-events: none; color: rgba(243, 244, 247, .85); }
+  .critter { position: absolute; left: 0; }
+  .critter.fly { animation: fly var(--dur) linear forwards; }
+  .critter.fly > * { display: block; width: 46px; height: 46px; animation: bob .5s ease-in-out infinite alternate; }
+  .critter.fly > .flip { scale: -1 1; }
+  .peek { position: absolute; right: 9vw; bottom: 0; width: 86px; height: 86px; animation: peek 5.2s ease-in-out both; }
+  .scurry { position: absolute; left: 0; bottom: 2vh; width: 34px; height: 34px; animation: scurry 2.4s linear 1s both; }
+  .float-heart { position: absolute; z-index: 27; width: 22px; height: 22px; margin: -11px 0 0 -11px; color: #ff7eb6; pointer-events: none; animation: heart-up 1.5s ease-out both; }
+  /* Flaticon's animated GIFs have white backgrounds: invert, then screen-blend so only the lines show */
+  .gif-lines { filter: invert(1) hue-rotate(180deg); mix-blend-mode: screen; }
+  .celebrate { position: absolute; left: 50%; top: 42%; z-index: 27; width: 280px; height: 280px; margin: -140px 0 0 -140px; pointer-events: none; animation: celebrate 2.8s ease-in both; }
+  .critter.hop { animation: hop-across var(--dur) linear forwards; }
+  .critter.hop .ico { width: 38px; height: 38px; animation: hop .6s cubic-bezier(.3, 0, .7, 1) infinite; }
+  .paw { position: absolute; width: 26px; height: 26px; transform: rotate(45deg); opacity: 0; animation: paw 3s ease-out both; }
+  .burst { position: absolute; z-index: 27; width: 64px; height: 64px; margin: -32px 0 0 -32px; pointer-events: none; animation: burst .9s ease-out both; }
+  .doodles { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+  .doodles .layer { position: absolute; inset: -24px; transition: translate .8s cubic-bezier(.2, .7, .3, 1); animation: doodles-in 1.4s ease-out both; }
+  .doodles .ico { position: absolute;
+                  animation: drift var(--d) ease-in-out infinite alternate, twinkle var(--t) ease-in-out infinite alternate; }
+  @keyframes doodles-in { from { opacity: 0; transform: scale(.94); } }
+  @keyframes drift { from { transform: translate(0, 0) rotate(var(--r0)); } to { transform: translate(var(--dx), var(--dy)) rotate(var(--r1)); } }
+  @keyframes twinkle { from { opacity: .45; } to { opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { .doodles .layer, .doodles .ico { animation: none; } }
+  .p-title .ico { width: 18px; height: 18px; margin-left: 6px; vertical-align: -3px; color: var(--muted); }
+  .g-empty .ico { width: 15px; height: 15px; vertical-align: -2px; color: var(--accent); }
+  @keyframes fly { from { transform: translateX(105vw); } to { transform: translateX(-12vw); } }
+  @keyframes hop-across { from { transform: translateX(-12vw); } to { transform: translateX(105vw); } }
+  @keyframes bob { from { transform: translateY(-5px) rotate(-4deg); } to { transform: translateY(5px) rotate(3deg); } }
+  @keyframes hop { 0%, 100% { transform: translateY(0) scaleY(.92); } 45% { transform: translateY(-24px) scaleY(1.04); } }
+  @keyframes paw { 0% { opacity: 0; } 12% { opacity: .7; } 70% { opacity: .45; } 100% { opacity: 0; } }
+  @keyframes burst { 0% { opacity: 0; transform: scale(.3) rotate(var(--r)); } 25% { opacity: 1; } 100% { opacity: 0; transform: scale(1.25) rotate(var(--r)); } }
+  @keyframes peek { 0% { transform: translateY(105%); } 18%, 78% { transform: translateY(22%); } 100% { transform: translateY(105%); } }
+  @keyframes scurry { from { transform: translateX(calc(91vw - 40px)); } to { transform: translateX(-60px); } }
+  @keyframes heart-up { 0% { opacity: 0; transform: translateY(0) scale(.5); } 20% { opacity: 1; } 100% { opacity: 0; transform: translateY(-80px) scale(1.1); } }
+  @keyframes celebrate { 0%, 75% { opacity: 1; } 100% { opacity: 0; } }
+  .rx .ico { width: 34px; height: 34px; color: #ff7eb6; }
+  .p-reacts .ico { width: 18px; height: 18px; color: #ff7eb6; vertical-align: -3px; }
+  .p-hero-ico { display: block; width: 46px; height: 46px; margin: 6px auto 16px; color: var(--muted); }
+  .p-quiet { margin: auto; text-align: center; font-size: 13px; color: var(--faint); }
+  .p-quiet .ico { display: block; width: 52px; height: 52px; margin: 0 auto 8px; }
+  @media (prefers-reduced-motion: reduce) { #critters, .burst, .float-heart, .celebrate { display: none; } }
+
+  /* ---------- power-on screen ---------- */
+  #power { position: absolute; inset: 0; z-index: 50; display: grid; place-items: center; padding: 24px; text-align: center; background: #08090d; }
+  #power.off { display: none; }
+  /* the logo sits in its own light: a blurred copy of itself breathing behind it, and an orbit with a satellite */
+  .p-hero { display: grid; place-items: center; width: 280px; height: 200px; margin: 0 auto 4px; }
+  .p-hero > * { grid-area: 1 / 1; }
+  .p-glow { z-index: 0; width: 112px; height: 112px; filter: blur(34px) saturate(1.6); animation: breathe 6s ease-in-out infinite alternate; }
+  .p-orbit { width: 260px; height: 260px; overflow: visible; fill: none; stroke-width: 1; }
+  .p-orbit.back { z-index: 1; stroke: rgba(255, 255, 255, .1); }
+  .p-orbit.front { z-index: 3; stroke: rgba(255, 255, 255, .22); }
+  #power .mark { z-index: 2; width: 112px; height: 112px; }
+  .p-sat { z-index: 4; width: 5px; height: 5px; border-radius: 50%; background: #fff; box-shadow: 0 0 8px 2px rgba(127, 220, 255, .7); }
+  @keyframes breathe { from { opacity: .35; transform: scale(1.5); } to { opacity: .62; transform: scale(1.8); } }
+  @media (prefers-reduced-motion: reduce) { .p-glow { animation: none; opacity: .5; transform: scale(1.65); } }
+  #power h1 { margin: 0; font: 600 32px var(--font-display); }
+  #power p { min-height: 1.35em; margin: 4px 0 22px; color: var(--muted); }
+  #power-btn { padding: 9px 26px; border-radius: 10px; background: var(--sel); color: var(--sel-text); font-weight: 600; }
+  #power-btn:hover { background: #fff; }
+  #power-btn:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(127, 220, 255, .35); }
+  #power-btn:disabled { opacity: .35; cursor: wait; }
+  #power small { display: block; margin-top: 22px; font-size: 12px; color: var(--faint); }
+
+  /* ---------- old tapes: the VCR's own on-screen display ---------- */
+  #vcr { position: absolute; left: 5vw; top: calc(var(--tb-h) + 5vh); z-index: 8; font: 600 clamp(18px, 2.6vw, 34px)/1.25 Consolas, "Courier New", monospace; letter-spacing: .06em;
+         color: #fff; text-shadow: 2px 2px 0 rgba(0, 0, 0, .75); white-space: pre; opacity: 0; transition: opacity .3s; pointer-events: none; }
+  #vcr.on { opacity: .92; }
+  #tv.guide-open #vcr, #tv.multi #vcr, #tv.mini #vcr { display: none; }
+
+  /* ---------- captions ---------- */
+  video::cue { background: rgba(0, 0, 0, .72); color: #fff; font: 500 1em var(--font); }
+
+  /* ---------- reminder + vote cards, update note ---------- */
+  .card { position: absolute; left: 50%; top: calc(var(--tb-h) + 6vh); z-index: 45; width: min(380px, calc(100vw - 2 * var(--edge)));
+          padding: 12px 14px; transform: translateX(-50%); animation: toast-in .2s ease-out; }
+  .card h4 { margin: 0 0 2px; font-size: 12px; font-weight: 600; color: var(--muted); }
+  .card p { margin: 0; font: 600 16px/1.3 var(--font-display); }
+  .card small { display: block; margin-top: 2px; font-size: 12px; color: var(--muted); }
+  .card .row { display: flex; gap: 6px; margin-top: 10px; }
+  .card .row button { flex: 1; padding: 7px 10px; border-radius: var(--r-in); background: var(--cell); box-shadow: var(--rim-in); font-size: 13px; font-weight: 600; }
+  .card .row button:hover { background: var(--cell-hover); }
+  .card .row button.go { background: var(--sel); box-shadow: none; color: var(--sel-text); }
+  #vote .opts { display: grid; gap: 4px; margin-top: 8px; }
+  #vote .opts button { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: var(--r-in); background: var(--cell); text-align: left; font-size: 13px; }
+  #vote .opts button:hover { background: var(--cell-hover); }
+  #vote .opts button.mine { box-shadow: inset 0 0 0 1px var(--accent); }
+  #vote .opts button.won { background: var(--sel); color: var(--sel-text); }
+  #vote .opts .t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #vote .opts .n { font-weight: 600; color: var(--muted); }
+  #vote .opts button.won .n { color: inherit; }
+
+  /* a button inside a chat line or popup ("add it") */
+  .act { margin-left: 6px; padding: 1px 8px; border-radius: 6px; background: var(--cell-hover); color: var(--text); font-size: 12px; font-weight: 600; pointer-events: auto; }
+  .act:hover { background: rgba(255, 255, 255, .2); }
+
+  /* ---------- guide: reminders ---------- */
+  /* the website version leaves out what needs the app, and offers it instead */
+  :root.web .app-only, :root:not(.web) .web-only { display: none; }
+  .p-link { display: inline-block; margin-top: 12px; font-size: 13px; color: var(--muted); text-decoration: underline; }
+  .p-link:hover { color: var(--text); }
+
+  .g-cell.remind::before { content: ""; display: inline-block; width: 5px; height: 5px; margin: 0 6px 1px 0; border-radius: 50%; background: var(--accent); vertical-align: middle; }
+  .g-cell.sel.remind::before { background: var(--sel-text); }
+
+  /* ---------- multiview ---------- */
+  #multi { position: absolute; inset: 0; z-index: 9; display: grid; gap: 3px; padding: 3px; background: #000; }
+  #multi[hidden] { display: none; }
+  #multi.n2 { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr; }
+  #multi.n4 { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
+  .mv-tile { position: relative; min-width: 0; min-height: 0; border-radius: 6px; overflow: hidden; background: #050608; cursor: pointer; }
+  .mv-tile video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+  .mv-tile.focus { box-shadow: inset 0 0 0 2px var(--accent); }
+  .mv-label { position: absolute; left: 8px; bottom: 8px; max-width: calc(100% - 16px); padding: 4px 9px; border-radius: 8px; background: rgba(var(--tint), .7);
+              font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mv-label b { margin-right: 6px; }
+  .mv-tile.audio .mv-label::before { content: "♪ "; color: var(--accent); font-weight: 600; }
+  #mv-hint { position: absolute; left: 50%; bottom: var(--edge); z-index: 16; padding: 6px 12px; transform: translateX(-50%); font-size: 12px; color: var(--muted);
+             white-space: nowrap; transition: opacity .4s; }
+  #mv-hint b { margin: 0 4px 0 10px; color: var(--text); }
+  #mv-hint b:first-child { margin-left: 0; }
+  #tv.multi #controls, #tv.multi #banner { display: none; }
+
+  /* ---------- mini player (desktop app): just the picture, draggable ---------- */
+  #mini-drag { display: none; }
+  #tv.mini #mini-drag { display: block; position: absolute; inset: 0 0 34% 0; z-index: 70; -webkit-app-region: drag; }
+  #tv.mini #controls, #tv.mini #titlebar, #tv.mini #banner, #tv.mini #party, #tv.mini #toasts, #tv.mini #reactions, #tv.mini #critters,
+  #tv.mini #entry, #tv.mini .card { display: none; }
+  #mini-exit { display: none; }
+  #tv.mini #mini-exit { display: block; position: absolute; right: 8px; bottom: 8px; z-index: 71; padding: 4px 10px; border-radius: 8px;
+                        background: rgba(var(--tint), .75); font-size: 12px; font-weight: 600; opacity: 0; transition: opacity .2s; }
+  #tv.mini:hover #mini-exit { opacity: 1; }
+
+  /* ---------- settings: lists of hidden channels and reminders, playlist shortcuts ---------- */
+  .my-quick { display: flex; flex-wrap: wrap; gap: 4px; margin: 2px 0 4px; }
+  .my-quick button { padding: 3px 8px; border-radius: 6px; background: var(--cell); font-size: 11px; color: var(--muted); }
+  .my-quick button:hover { color: var(--text); background: var(--cell-hover); }
+  #up-note button { margin-left: 4px; color: var(--muted); text-decoration: underline; font-size: 11px; }
+  #up-note button:hover { color: var(--text); }
+
+  @media (max-width: 700px) {
+    :root { --chw: 84px; --rowh: 34px; --edge: 8px; }
+    #guide { gap: 6px; }
+    .g-name { display: none; }
+    #theme-name { min-width: 11ch; }
+    .g-info { grid-template-columns: minmax(0, 1fr); padding: 10px; }
+    #gi-art, .g-pipframe { display: none; }
+    #gi-desc { -webkit-line-clamp: 2; }
+    .g-grid { padding: 6px; }
+    .g-ch { gap: 5px; padding: 0 5px; }
+    .g-ch b { font-size: 14px; }
+    .g-ch .call { font-size: 11px; }
+    .g-cell { padding: 0 7px; font-size: 13px; }
+    .g-date { padding: 0 5px; font-size: 11px; }
+    /* the remote bar wraps here, so the banner moves to the top */
+    #banner, #tv.show-controls #banner { top: calc(var(--edge) + var(--tb-h)); bottom: auto; grid-template-columns: auto minmax(0, 1fr); gap: 12px; padding: 10px 12px; }
+    #b-num { font-size: 26px; }
+    #b-title { font-size: 17px; }
+    .b-clock { display: none; }
+    #entry { top: auto; bottom: 30vh; }
+    #controls { left: var(--edge); right: var(--edge); height: auto; flex-wrap: wrap; justify-content: center; padding: 4px; transform: translateY(6px); }
+    #tv.show-controls #controls { transform: none; }
+    #tv.party-open #controls { left: var(--edge); }
+    .c-group + .c-group { margin-left: 0; padding-left: 0; box-shadow: none; }
+    #btn-full { display: none; }
+    #tv.party-open #banner { right: var(--edge); }
+    #toasts { top: auto; bottom: 22vh; }
+    #search { top: calc(var(--edge) + var(--tb-h)); max-height: 70vh; }
+    .s-side.airing { max-width: 100px; }
+  }
+</style>
+</head>
+<body>
+<div id="tv">
+  <video id="video" playsinline></video>
+  <canvas id="ambient" width="32" height="18"></canvas>
+  <div id="titlebar"><img class="mark" src="logo.png" alt=""><span id="tb-title">SampsunSat</span></div>
+
+  <div id="banner" class="panel" aria-live="polite">
+    <div class="b-chan"><span id="b-num"></span><span id="b-call"></span></div>
+    <div class="b-prog">
+      <div id="b-title"></div>
+      <div id="b-sub"></div>
+      <div class="b-time" id="b-time"><span id="b-start"></span><div class="bar"><i id="b-bar"></i></div><span id="b-end"></span></div>
+      <div id="b-next"></div>
+      <div id="b-with" hidden></div>
+    </div>
+    <div class="b-clock"><span id="b-clock"></span><span id="b-date"></span></div>
+  </div>
+
+  <div id="vcr" aria-hidden="true"></div>
+  <div id="entry" class="panel"><span id="entry-num"></span><span id="entry-name"></span></div>
+  <div id="volbox" class="panel"><span id="vol-label">Volume</span><span id="vol-bar"><i></i></span><span id="vol-num"></span></div>
+
+  <div id="signal" class="panel" role="alertdialog" aria-labelledby="signal-msg">
+    <img id="signal-cat" class="gif-lines" alt="">
+    <div><span id="signal-ch"></span><b id="signal-msg"></b><span id="signal-sub"></span></div>
+  </div>
+
+  <div id="toasts" aria-live="polite"></div>
+  <div id="reactions"></div>
+  <div id="critters" aria-hidden="true"></div>
+
+  <div id="multi" hidden></div>
+  <div id="mv-hint" class="panel" hidden><b>◄►▲▼</b>pick<b>Enter</b>listen<b>PgUp/PgDn</b>change channel<b>V</b>2 / 4<b>Esc</b>back to one</div>
+
+  <div id="remind" class="card panel" role="alertdialog" hidden>
+    <h4>starting now</h4>
+    <p id="rd-title"></p>
+    <small id="rd-where"></small>
+    <div class="row"><button class="go" id="rd-watch">watch</button><button id="rd-skip">not now</button></div>
+  </div>
+
+  <div id="vote" class="card panel" role="dialog" aria-label="Vote" hidden>
+    <h4 id="vt-head"></h4>
+    <div class="opts" id="vt-opts"></div>
+    <small id="vt-left"></small>
+  </div>
+
+  <div id="mini-drag"></div>
+  <button id="mini-exit">back to full size</button>
+
+  <section id="guide" aria-label="Program guide">
+    <header class="g-top">
+      <span class="g-name"><img class="mark" src="logo.png" alt="">SampsunSat</span>
+      <div class="theme">
+        <button id="theme-prev" aria-label="Previous channel list">‹</button>
+        <span id="theme-name">All Channels</span>
+        <button id="theme-next" aria-label="Next channel list">›</button>
+      </div>
+      <span id="g-clock"></span>
+    </header>
+    <div class="g-info panel">
+      <img id="gi-art" alt="">
+      <div class="g-desc">
+        <div class="g-chan"><span id="gi-num"></span><span id="gi-call"></span><span id="gi-name"></span></div>
+        <div id="gi-title"></div>
+        <div id="gi-meta"></div>
+        <p id="gi-desc"></p>
+      </div>
+      <div class="g-pipframe"><div id="pip-slot"></div></div>
+    </div>
+    <div class="g-grid panel" id="g-grid">
+      <div class="g-head" id="g-head"></div>
+      <div class="g-body"><div class="g-rows" id="g-rows"></div><div class="g-now" id="g-now" hidden></div></div>
+    </div>
+    <footer class="g-hints">
+      <span><b>▲▼</b>Browse</span>
+      <span><b>◄►</b>Time</span>
+      <span><b>PgUp/PgDn</b>Page</span>
+      <span><b>Enter</b>Watch</span>
+      <span><b>Shift+F</b>Favorite</span>
+      <span><b>N</b>Remind me</span>
+      <span><b>H</b>Hide</span>
+      <button id="hint-search"><b>/</b>Search</button>
+      <button id="hint-theme"><b>T</b>Next list</button>
+      <button id="hint-exit"><b>Esc</b>Exit</button>
+    </footer>
+  </section>
+
+  <div id="search" class="panel" role="dialog" aria-label="Search" hidden>
+    <div class="s-bar">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+      <input id="s-input" autocomplete="off" spellcheck="false" placeholder="Search shows, episodes, channels or numbers" aria-controls="s-results">
+    </div>
+    <div id="s-results" class="s-results" role="listbox"></div>
+    <div class="s-foot"><span><b>↑↓</b>Choose</span><span><b>Enter</b>Watch</span><span><b>Shift+Enter</b>Show in guide</span><span><b>Esc</b>Close</span></div>
+  </div>
+
+  <div id="settings" class="panel" role="dialog" aria-label="Settings" hidden>
+    <header class="st-head"><span class="st-title">settings</span><button id="st-close" aria-label="Close settings">×</button></header>
+    <section class="st-sec app-only">
+      <h3>discord</h3>
+      <label class="st-row">share what i’m watching <input type="checkbox" id="st-on"></label>
+      <div id="st-more">
+        <label class="st-row">show
+          <select id="st-mode" class="st-select">
+            <option value="show">the show</option><option value="channel">just the channel</option><option value="vague">keep it vague</option><option value="custom">my own words</option>
+          </select>
+        </label>
+        <input id="st-custom" maxlength="100" autocomplete="off" spellcheck="false" placeholder="watching {show} ;3" aria-label="Your own status" hidden>
+        <p class="st-note" id="st-custom-hint" hidden>{show} {channel} {number} {episode} get filled in</p>
+        <label class="st-row">time left <input type="checkbox" id="st-time"></label>
+        <label class="st-row">watch party size <input type="checkbox" id="st-party"></label>
+        <p class="st-note" id="st-preview"></p>
+      </div>
+    </section>
+    <section class="st-sec">
+      <h3>look</h3>
+      <label class="st-row">glass noise
+        <select id="st-noise" class="st-select"><option value="off">off</option><option value="light">a little</option><option value="strong">a lot</option></select>
+      </label>
+    </section>
+    <section class="st-sec app-only">
+      <h3>phone remote</h3>
+      <label class="st-row">control the tv from my phone <input type="checkbox" id="rm-on"></label>
+      <div class="rm-box" id="rm-box" hidden>
+        <div id="rm-qr"></div>
+        <div class="rm-text"><code id="rm-url"></code>scan it with a phone on the same wi-fi. if windows asks, allow private networks.<br><button id="rm-new">new link</button></div>
+      </div>
+      <p class="st-note" id="rm-error" hidden></p>
+    </section>
+    <section class="st-sec">
+      <h3>channels</h3>
+      <label class="st-row">favorites at the top of the guide <input type="checkbox" id="st-favfirst"></label>
+      <p class="st-note" id="hd-note">press H in the guide to hide a channel, Shift+H for its whole category</p>
+      <ul id="hd-list" class="my-list"></ul>
+    </section>
+    <section class="st-sec">
+      <h3>reminders</h3>
+      <label class="st-row">switch to the show by itself <input type="checkbox" id="st-autoswitch"></label>
+      <p class="st-note" id="rmd-note">press N on a show in the guide to get a reminder</p>
+      <ul id="rmd-list" class="my-list"></ul>
+    </section>
+    <section class="st-sec app-only">
+      <h3>my channels</h3>
+      <div class="my-quick">
+        <button type="button" data-url="https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_usa.m3u8" data-name="free tv (us)">+ free tv (us)</button>
+        <button type="button" data-url="https://raw.githubusercontent.com/Free-TV/IPTV/master/playlist.m3u8" data-name="free tv (world)">+ free tv (world)</button>
+      </div>
+      <form id="my-form" class="my-form">
+        <input id="my-url" maxlength="2000" autocomplete="off" spellcheck="false" placeholder="stream or playlist link (.m3u8, .m3u)" aria-label="Stream or playlist link">
+        <div class="my-row"><input id="my-name" maxlength="60" autocomplete="off" spellcheck="false" placeholder="name (optional)" aria-label="Name"><button id="my-add">add</button></div>
+      </form>
+      <p class="st-note" id="my-msg" hidden></p>
+      <ul id="my-list" class="my-list"></ul>
+      <label class="st-row" id="my-share-row" hidden>share my channels with everyone <input type="checkbox" id="my-share"></label>
+      <p class="st-note" id="my-share-note" hidden></p>
+    </section>
+    <section class="st-sec">
+      <h3>app</h3>
+      <div class="st-row app-only">works in a browser too <button type="button" class="act use-site">use on the site</button></div>
+      <p class="st-note" id="up-note">SampsunSat</p>
+    </section>
+  </div>
+
+  <aside id="party" class="panel" aria-label="Watch party">
+    <header class="p-head">
+      <span class="p-title">watch party<i class="ico" style="--src: url('icons/cat-whiskers.png')"></i></span>
+      <button id="p-leave" hidden>leave</button>
+      <button id="p-close" aria-label="Close panel">×</button>
+    </header>
+    <div id="p-setup" class="p-body">
+      <i class="ico p-hero-ico" style="--src: url('icons/meeting.png')"></i>
+      <label class="p-label" for="p-name">your name</label>
+      <input id="p-name" class="p-input" maxlength="20" autocomplete="off" spellcheck="false" placeholder="what your friends see">
+      <button id="p-start" class="p-btn primary">start a party ;3</button>
+      <div class="p-or">or join a friend’s</div>
+      <div class="p-join">
+        <input id="p-code" class="p-input" maxlength="9" autocomplete="off" spellcheck="false" placeholder="party code">
+        <button id="p-join" class="p-btn">join</button>
+      </div>
+      <p class="p-note">everyone follows the host’s channel, and chat + reactions pop up on screen. each friend needs their own copy of sampsunsat :)</p>
+      <p id="p-error" class="p-error"></p>
+    </div>
+    <div id="p-room" hidden>
+      <div class="p-code-row">
+        <div><span class="p-label">party code</span><div id="p-code-show"></div><div id="p-status"></div></div>
+        <button id="p-copy" class="p-btn">copy</button>
+      </div>
+      <label class="p-follow" id="p-follow-row"><input type="checkbox" id="p-follow"> follow the host’s channel</label>
+      <form id="p-vote" class="p-vote"><input id="p-vote-chs" class="p-input" autocomplete="off" placeholder="vote on 2-3 channels, like 100 245 1000" aria-label="Channel numbers to vote on"><button class="p-btn">vote</button></form>
+      <ul id="p-people" class="p-people"></ul>
+      <div id="p-chat" class="p-chat" aria-live="polite"></div>
+      <form id="p-compose" class="p-compose">
+        <div class="p-reacts" id="p-reacts"></div>
+        <input id="p-msg" class="p-input" maxlength="300" autocomplete="off" placeholder="say something ;p">
+      </form>
+    </div>
+  </aside>
+
+  <div id="controls" class="panel">
+    <div class="c-group">
+      <button id="btn-guide">Guide</button>
+      <button id="btn-info">Info</button>
+      <button id="btn-recall">Recall</button>
+      <button id="btn-fav" aria-pressed="false" title="Favorite this channel (Shift+F)">☆ Fav</button>
+      <button id="btn-search">Search</button>
+      <button id="btn-party">Party</button>
+    </div>
+    <div class="c-group">
+      <button id="btn-down" aria-label="Channel down">Ch −</button>
+      <button id="btn-up" aria-label="Channel up">Ch +</button>
+    </div>
+    <div class="c-group">
+      <button id="btn-mute" aria-pressed="false">Mute</button>
+      <label>Vol <input id="vol" type="range" min="0" max="1" step="0.05" value="0.8" aria-label="Volume"></label>
+      <button id="btn-cc" aria-pressed="false" title="Captions (C)">CC</button>
+      <button id="btn-sleep" title="Sleep timer (Z)">Sleep</button>
+      <button id="btn-multi" title="Watch 2 or 4 channels (V)">Multi</button>
+      <button id="btn-mini" title="Small window on top (O)">Mini</button>
+      <button id="btn-settings">Settings</button>
+      <button id="btn-full">Full screen</button>
+    </div>
+  </div>
+
+  <div id="power">
+    <div>
+      <div class="p-hero" aria-hidden="true">
+        <img class="p-glow" src="logo.png" alt="">
+        <svg class="p-orbit back" viewBox="-130 -130 260 260"><path d="M -118 0 A 118 30 0 0 1 118 0" transform="rotate(-18)"/></svg>
+        <img class="mark" src="logo.png" alt="">
+        <svg class="p-orbit front" viewBox="-130 -130 260 260"><path d="M 118 0 A 118 30 0 0 1 -118 0" transform="rotate(-18)"/></svg>
+        <i class="p-sat" id="p-sat"></i>
+      </div>
+      <h1>SampsunSat</h1>
+      <p id="power-status">Loading the channel guide…</p>
+      <button id="power-btn" disabled>Turn on</button>
+      <br><button type="button" class="p-link app-only use-site">use on the site</button>
+      <a class="p-link web-only" href="https://github.com/dwindles/sampsunsat/releases/latest">get the windows app (650+ channels, phone remote, your own channels)</a>
+      <small>Arrow keys change channels · G opens the guide · / searches · P starts a watch party<br>Doodles: icons from flaticon.com</small>
+    </div>
+  </div>
+</div>
+
+<script src="web.js"></script>
+<script src="vendor/hls.min.js"></script>
+<script src="vendor/qrcode.js"></script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const tv = $('tv'), video = $('video'), guide = $('guide'), banner = $('banner');
+  const SLOT = 30 * 60000;
+  const HORIZON = 9 * 3600000;
+  const APP = 'SampsunSat';
+  const WEB = window.SAMPSUNSAT_WEB; // set by web.js on the website version, which has no server
+  const SITE = 'https://dwindles.github.io/sampsunsat/';
+
+  const store = {
+    get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch {} },
+  };
+
+  let channels = [], groups = [], byId = new Map();
+  let cur = null, last = null, hls = null;
+  let tuneToken = 0, retries = 0, waitTimer = 0, stallTimer = 0;
+
+  /* ---------- time ---------- */
+  const fmtTime = t => {
+    const d = new Date(t);
+    const h = d.getHours();
+    return `${h % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')}${h >= 12 ? 'p' : 'a'}`;
+  };
+  const fmtClock = () => new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const fmtDate = t => {
+    const d = new Date(t);
+    return `${d.toLocaleDateString([], { weekday: 'short' })} ${d.getMonth() + 1}/${d.getDate()}`;
+  };
+  const floorSlot = t => {
+    const d = new Date(t);
+    d.setSeconds(0, 0);
+    d.setMinutes(d.getMinutes() < 30 ? 0 : 30);
+    return +d;
+  };
+
+  /* ---------- program lookup ---------- */
+  const toProg = p => ({ s: p[0], e: p[1], title: p[2], sub: p[3], ep: p[4], desc: p[5], art: p[6] });
+
+  // The program on `ch` at time `t`, or a stand-in for gaps / channels with no guide data.
+  function progAt(ch, t) {
+    const ps = ch.progs;
+    if (!ps.length) return { s: -Infinity, e: Infinity, title: ch.name, desc: ch.desc, none: true };
+    for (let i = 0; i < ps.length; i++) {
+      if (ps[i][0] <= t && t < ps[i][1]) return toProg(ps[i]);
+      if (ps[i][0] > t) return { s: i ? ps[i - 1][1] : -Infinity, e: ps[i][0], title: 'To Be Announced', tba: true };
+    }
+    return { s: ps[ps.length - 1][1], e: Infinity, title: 'To Be Announced', tba: true };
+  }
+
+  function progsBetween(ch, from, to) {
+    const out = [];
+    for (let t = from; t < to;) {
+      const p = progAt(ch, t);
+      out.push(p);
+      if (!(p.e > t)) break;
+      t = p.e;
+    }
+    return out;
+  }
+
+  const progLine = p => [p.sub && `“${p.sub}”`, p.ep].filter(Boolean).join(' · ');
+
+  // A poster that fails to load is hidden rather than shown broken.
+  document.addEventListener('error', e => { if (e.target.tagName === 'IMG') e.target.hidden = true; }, true);
+
+  /* ---------- banner ---------- */
+  let bannerTimer = 0;
+  function showBanner(ms = 5000) {
+    if (!cur || guideOpen()) return;
+    const now = Date.now(), p = progAt(cur, now);
+    $('b-num').textContent = cur.num;
+    $('b-call').textContent = cur.call;
+    $('b-call').classList.toggle('fav', isFav(cur));
+    $('b-title').textContent = p.title;
+    $('b-sub').textContent = p.none ? (cur.desc || '') : progLine(p);
+    const timed = isFinite(p.s) && isFinite(p.e);
+    $('b-time').style.visibility = timed ? 'visible' : 'hidden';
+    if (timed) {
+      $('b-start').textContent = fmtTime(p.s);
+      $('b-end').textContent = fmtTime(p.e);
+      $('b-bar').style.width = Math.max(0, Math.min(100, (now - p.s) / (p.e - p.s) * 100)) + '%';
+    }
+    const next = isFinite(p.e) ? progAt(cur, p.e) : null;
+    $('b-next').innerHTML = '';
+    if (next) {
+      const b = document.createElement('b');
+      b.textContent = next.title;
+      $('b-next').append('Next: ', b, ` at ${fmtTime(next.s)}`);
+    }
+    renderWatchingWith();
+    $('b-clock').textContent = fmtClock();
+    $('b-date').textContent = fmtDate(now);
+    banner.classList.add('on');
+    clearTimeout(bannerTimer);
+    if (ms) bannerTimer = setTimeout(hideBanner, ms);
+  }
+  function hideBanner() { clearTimeout(bannerTimer); banner.classList.remove('on'); }
+
+  /* ---------- signal dialog ---------- */
+  function showSignal(state, ch) {
+    $('signal').classList.add('on');
+    $('signal-ch').textContent = `${ch.num} ${ch.call} · ${ch.name}`;
+    const [msg, sub] = {
+      searching: ['Acquiring signal', ''],
+      retrying: ['No signal', `Trying again (${retries + 1} of 2)…`],
+      down: ['Channel unavailable', 'It isn’t broadcasting right now. Try another channel.'],
+    }[state];
+    $('signal-msg').textContent = msg;
+    $('signal-sub').textContent = sub;
+    // a cat batting a toy while it searches, a sulky cat when the channel is down
+    const cat = `icons/${state === 'down' ? 'cat-anim' : 'cat-playing-anim'}.gif`;
+    if ($('signal-cat').getAttribute('src') !== cat) $('signal-cat').src = cat;
+  }
+  const hideSignal = () => $('signal').classList.remove('on');
+
+  /* ---------- tuning ---------- */
+  // Old tape channels are plain video files on archive.org, joined partway through by the clock. When one
+  // ends the schedule picks the next. onFail runs if a tape won't load. Returns a stop function.
+  function playTape(v, ch, onFail, onStart) {
+    let live = true, fromTop = false;
+    async function load() {
+      let t;
+      try { t = await fetch('/tape/' + encodeURIComponent(ch.id)).then(r => r.json()); } catch { t = {}; }
+      if (!live) return;
+      if (!t.url) return onFail();
+      const asked = performance.now();
+      v.onloadedmetadata = () => {
+        if (!live) return;
+        if (!fromTop) v.currentTime = Math.min(t.at + (performance.now() - asked) / 1000, Math.max(0, v.duration - 2));
+        v.play().catch(() => {});
+      };
+      v.onended = () => { if (live) { fromTop = false; load(); } };
+      v.onerror = () => { if (live) onFail(); };
+      v.src = t.url;
+      if (onStart) onStart(t);
+    }
+    load();
+    return {
+      stop() { live = false; v.onloadedmetadata = v.onended = v.onerror = null; },
+      rewind() { fromTop = true; v.currentTime = 0; v.play().catch(() => {}); },
+    };
+  }
+  let tape = null, vcrTimer = 0;
+  function vcr(text, ms = 5000) {
+    $('vcr').textContent = text;
+    $('vcr').classList.add('on');
+    clearTimeout(vcrTimer);
+    vcrTimer = setTimeout(() => $('vcr').classList.remove('on'), ms);
+  }
+  // B: a tape can be rewound. It plays from its start, then rejoins the channel.
+  function rewindTape() {
+    if (!tape || mv) return toast({ sys: true, text: 'only the old tape channels (900s) can rewind ;p' });
+    tape.rewind();
+    vcr('◄◄ REW');
+  }
+
+  function teardown() {
+    if (tape) { tape.stop(); tape = null; }
+    $('vcr').classList.remove('on');
+    clearTimeout(stallTimer);
+    clearTimeout(waitTimer);
+    if (hls) { hls.destroy(); hls = null; }
+    video.removeAttribute('src');
+    video.load();
+  }
+
+  function noSignal(ch) {
+    teardown();
+    tv.classList.remove('zapping');
+    if (retries < 2) {
+      showSignal('retrying', ch);
+      const t = tuneToken;
+      setTimeout(() => { if (t === tuneToken && cur === ch) { retries++; tune(ch, true); } }, 6000);
+    } else {
+      showSignal('down', ch);
+    }
+  }
+
+  // fromHost: the watch party's host changed channel and we're following along.
+  function tune(ch, isRetry, fromHost) {
+    if (!ch) return;
+    if (mv) closeMultiview(true); // back to one picture: something picked a channel
+    if (!isRetry) {
+      retries = 0;
+      if (cur && cur.id !== ch.id) last = cur;
+      noteRecent(ch);
+    }
+    cur = ch;
+    store.set('ch', ch.id);
+    document.title = `${ch.num} ${ch.call} · ${APP}`;
+    $('tb-title').textContent = `${ch.num} ${ch.call} · ${ch.name}`;
+    tv.classList.add('powered'); // past the power screen: the remote bar and title strip can show now
+    renderFavButton();
+    updatePresence();
+    reportRemote();
+    const token = ++tuneToken;
+
+    tv.classList.add('zapping');
+    teardown();
+    if (!isRetry) hideSignal();
+    showBanner();
+    if (guideOpen()) renderGuide();
+    if (!isRetry) partyTuned(ch, fromHost);
+    waitTimer = setTimeout(() => { if (token === tuneToken) showSignal('searching', ch); }, 4000);
+    stallTimer = setTimeout(() => { if (token === tuneToken) noSignal(ch); }, ch.group === 'Tapes' ? 45000 : 20000); // the Archive can be slow to start
+
+    if (ch.group === 'Tapes') {
+      tape = playTape(video, ch, () => { if (token === tuneToken) noSignal(ch); }, t => vcr(`PLAY ►\nSP${t.year ? '   ' + t.year : ''}`, 9000));
+      return;
+    }
+
+    const src = WEB ? WEB.stream(ch.id) : '/stream/' + encodeURIComponent(ch.id);
+    if (window.Hls && Hls.isSupported()) {
+      let mediaTries = 0, netTries = 0;
+      hls = new Hls({ maxBufferLength: 20, backBufferLength: 10 });
+      hls.on(Hls.Events.MANIFEST_PARSED, () => video.play().catch(() => {}));
+      hls.on(Hls.Events.ERROR, (_, data) => {
+        if (token !== tuneToken || !data.fatal) return;
+        if (data.type === Hls.ErrorTypes.MEDIA_ERROR && mediaTries++ < 2) hls.recoverMediaError();
+        else if (data.type === Hls.ErrorTypes.NETWORK_ERROR && netTries++ < 1) hls.startLoad();
+        else noSignal(ch);
+      });
+      hls.loadSource(src);
+      hls.attachMedia(video);
+    } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+      video.src = src;
+      video.play().catch(() => {});
+    } else {
+      noSignal(ch);
+    }
+  }
+
+  video.addEventListener('playing', () => {
+    clearTimeout(stallTimer);
+    clearTimeout(waitTimer);
+    hideSignal();
+    tv.classList.remove('zapping');
+  });
+
+  // Channel up/down skips hidden channels. From a hidden one (typed in by number) it goes to the next shown number.
+  const step = d => {
+    if (mv) return mvStep(d);
+    const list = channels.filter(shown);
+    if (!list.length) return;
+    let i = list.indexOf(cur);
+    if (i < 0) {
+      const k = list.findIndex(c => c.num > (cur ? cur.num : 0));
+      i = d > 0 ? (k < 0 ? list.length : k) - 1 : (k < 0 ? list.length : k);
+    }
+    tune(list[((i + d) % list.length + list.length) % list.length]);
+  };
+  const recall = () => { if (last) tune(last); };
+
+  /* ---------- channel number entry ---------- */
+  let digits = '', entryTimer = 0;
+  function renderEntry(msg) {
+    $('entry').classList.add('on');
+    $('entry-num').textContent = digits.padEnd(3, '_');
+    const match = channels.find(c => c.num === Number(digits));
+    $('entry-name').textContent = msg || (match ? `${match.call}  ${match.name}` : '');
+  }
+  function clearEntry() { clearTimeout(entryTimer); digits = ''; $('entry').classList.remove('on'); }
+  function commitEntry() {
+    clearTimeout(entryTimer);
+    const ch = channels.find(c => c.num === Number(digits));
+    if (!ch) {
+      renderEntry('Invalid channel');
+      digits = '';
+      entryTimer = setTimeout(clearEntry, 1300);
+      return;
+    }
+    clearEntry();
+    if (guideOpen()) jumpGuideTo(ch);
+    else if (mv) mvLoad(mv.tiles[mv.focus], ch);
+    else tune(ch);
+  }
+  // Up to 4 digits (bonus channels start at 1000). Tunes right away once the number can't
+  // grow into another channel, otherwise waits a moment for the next digit.
+  function typeDigit(d) {
+    if (digits.length >= 4) digits = '';
+    digits += d;
+    renderEntry();
+    clearTimeout(entryTimer);
+    const longer = channels.some(c => String(c.num).length > digits.length && String(c.num).startsWith(digits));
+    entryTimer = setTimeout(commitEntry, digits.length >= 4 || (digits.length >= 3 && !longer) ? 250 : 2000);
+  }
+
+  /* ---------- favorites ---------- */
+  // Channel ids, saved between launches. Shift+F or the Fav button toggles; the guide has a Favorites list.
+  const favs = new Set((() => { try { return JSON.parse(store.get('favs') || '[]'); } catch { return []; } })());
+  const isFav = ch => !!ch && favs.has(ch.id);
+
+  function toggleFav(ch) {
+    if (!ch) return;
+    if (favs.has(ch.id)) favs.delete(ch.id);
+    else favs.add(ch.id);
+    store.set('favs', JSON.stringify([...favs]));
+    toast({ sys: true, text: isFav(ch) ? `★ Added ${ch.num} ${ch.call} to favorites` : `Removed ${ch.num} ${ch.call} from favorites` });
+    if (isFav(ch)) {
+      const r = $('btn-fav').getBoundingClientRect();
+      const onButton = tv.classList.contains('show-controls') && r.width > 0;
+      fireworks(onButton ? r.left + r.width / 2 : innerWidth / 2, onButton ? r.top - 12 : innerHeight * .3);
+    }
+    renderFavButton();
+    if (banner.classList.contains('on')) showBanner(5000);
+    if (guideOpen()) {
+      if (themeIdx === LIST_FAVS) {
+        gView = themeList();
+        gSel = Math.min(gSel, Math.max(0, gView.length - 1));
+      }
+      renderGuide();
+    }
+    reportRemote();
+  }
+
+  function renderFavButton() {
+    const on = isFav(cur);
+    $('btn-fav').textContent = on ? '★ Fav' : '☆ Fav';
+    $('btn-fav').setAttribute('aria-pressed', String(on));
+  }
+
+  /* ---------- guide ---------- */
+  // Channel lists, cycled with T or the ‹ › arrows: everything, favorites, the nostalgia picks
+  // (the server tags channels by when their shows first aired), then each category.
+  // Channels you've hidden (H in the guide), or whose whole category you've hidden (Shift+H). They leave
+  // the lists and channel up/down but stay reachable by number and search. Settings brings them back.
+  const loadIds = k => { try { return JSON.parse(store.get(k) || '[]'); } catch { return []; } };
+  const hidden = new Set(loadIds('hidden')), hiddenGroups = new Set(loadIds('hiddenGroups'));
+  const shown = c => !hidden.has(c.id) && !hiddenGroups.has(c.group);
+  const saveHidden = () => { store.set('hidden', JSON.stringify([...hidden])); store.set('hiddenGroups', JSON.stringify([...hiddenGroups])); };
+
+  // The last 10 channels watched, newest first.
+  const recent = loadIds('recent');
+  function noteRecent(ch) {
+    const i = recent.indexOf(ch.id);
+    if (i >= 0) recent.splice(i, 1);
+    recent.unshift(ch.id);
+    recent.length = Math.min(recent.length, 10);
+    store.set('recent', JSON.stringify(recent));
+  }
+
+  // When the next show on a channel starts, if that's within half an hour.
+  const SOON_MS = 30 * 60000;
+  function nextStart(ch) {
+    const now = Date.now(), p = ch.progs.find(p => p[0] > now);
+    return p && p[0] - now <= SOON_MS ? p[0] : Infinity;
+  }
+
+  const SPECIAL_LISTS = [
+    { name: 'all the channels', has: () => true },
+    { name: 'your faves ;3', has: isFav },
+    { name: 'old tapes off the vcr ;3', has: c => c.group === 'Tapes' }, // home recordings from the VHS Vault
+    { name: 'recently watched', has: c => recent.includes(c.id), sort: (a, b) => recent.indexOf(a.id) - recent.indexOf(b.id), empty: 'Channels you watch show up here.' },
+    // "at" puts the highlight on the show that's about to start instead of the one on now
+    { name: 'starting soon', has: c => nextStart(c) < Infinity, sort: (a, b) => nextStart(a) - nextStart(b), at: nextStart, empty: 'Nothing starts in the next half hour.' },
+    { name: '2000s kid nostalgia ;p', has: c => (c.eras || []).includes('00s-kids') },
+    { name: '90s nostalgia :)', has: c => (c.eras || []).includes('90s') },
+    { name: 'bonus channels ;p', has: c => c.group === 'Bonus' }, // Tubi, Samsung TV Plus, Roku & more
+  ];
+  const LIST_ALL = 0, LIST_FAVS = 1;
+  // Pluto's category names, the way a person would say them.
+  const GROUP_LABELS = {
+    'Entertainment': 'just vibes', 'Comedy': 'make me laugh ;p', 'Sports': 'sports n stuff', 'Kids': 'kid stuff',
+    'News + Opinion': 'the news =(', 'Local News': 'local news', 'History + Science': 'nerd stuff ;3',
+    'Animals + Nature': 'animals :)', 'Home + Food': 'food & fixer-uppers', 'Movies': 'movie night',
+    'Halloween Hits': 'spooky szn', 'Westerns': 'yeehaw', 'Sci-Fi': 'space & sci-fi', 'Drama': 'the drama',
+    'True Crime': 'true crime (yikes)', 'Reality': 'reality tv', 'Competition Reality': 'who’s gonna win',
+    'Daytime + Game Shows': 'game shows & daytime', 'Classic TV': 'old school tv', 'Anime': 'anime :3',
+    'Music Videos': 'music videos', 'En Español': 'en español', 'Bonus': 'bonus channels ;p', 'Tapes': 'old tapes ;3', 'Shared': 'shared channels ;3', 'Mine': 'my channels ;3',
+  };
+  const groupLabel = g => GROUP_LABELS[g] || String(g).toLowerCase();
+  let themeIdx = LIST_ALL, gView = [], gSel = 0, gStart = 0, gTime = 0, gRowsShown = 8;
+  const guideOpen = () => guide.classList.contains('on');
+  const winMs = () => (innerWidth < 700 ? 2 : 3) * SLOT;
+  const listGroups = () => groups.filter(g => g !== 'Bonus' && g !== 'Tapes' && !hiddenGroups.has(g)); // bonus channels have their own special list
+  const listName = () => (themeIdx < SPECIAL_LISTS.length ? SPECIAL_LISTS[themeIdx].name : groupLabel(listGroups()[themeIdx - SPECIAL_LISTS.length]));
+  function themeList() {
+    const L = SPECIAL_LISTS[themeIdx];
+    let list = channels.filter(shown);
+    list = L ? list.filter(L.has) : list.filter(c => c.group === listGroups()[themeIdx - SPECIAL_LISTS.length]);
+    if (L && L.sort) list.sort(L.sort);
+    if (themeIdx === LIST_ALL && opts.favFirst) list = [...list.filter(isFav), ...list.filter(c => !isFav(c))];
+    return list;
+  }
+  function listTime() {
+    const L = SPECIAL_LISTS[themeIdx], ch = gView[gSel];
+    if (L && L.at && ch) gTime = L.at(ch);
+  }
+
+  function setTheme(i) {
+    const keep = gView[gSel];
+    themeIdx = i;
+    gView = themeList();
+    const k = gView.indexOf(keep);
+    gSel = k >= 0 ? k : 0;
+    listTime();
+    $('theme-name').textContent = listName();
+    $('g-rows').scrollTop = 0;
+    renderGuide('center');
+  }
+
+  function hideChannel(ch, whole) {
+    if (!ch) return;
+    if (whole) hiddenGroups.add(ch.group);
+    else hidden.add(ch.id);
+    saveHidden();
+    toast({ sys: true, text: `hid ${whole ? `“${groupLabel(ch.group)}”` : `${ch.num} ${ch.call}`}. settings › channels brings it back` });
+    if (whole && themeIdx >= SPECIAL_LISTS.length) {
+      themeIdx = LIST_ALL;
+      $('theme-name').textContent = listName();
+    }
+    gView = themeList();
+    gSel = Math.min(gSel, Math.max(0, gView.length - 1));
+    renderGuide();
+  }
+  const cycleTheme = d => {
+    const n = listGroups().length + SPECIAL_LISTS.length;
+    setTheme(((themeIdx + d) % n + n) % n);
+  };
+
+  function jumpGuideTo(ch) {
+    if (!gView.includes(ch)) setTheme(LIST_ALL);
+    gSel = gView.indexOf(ch);
+    selectGuide('center');
+  }
+
+  // Opens the guide on `ch` with the program airing at time `t` highlighted.
+  function openGuideAt(ch, t) {
+    if (!guideOpen()) openGuide();
+    jumpGuideTo(ch);
+    gTime = Math.max(t, Date.now());
+    const start = floorSlot(gTime);
+    if (start === gStart) return selectGuide('center');
+    gStart = start;
+    renderGuide('center');
+  }
+
+  function openGuide() {
+    if (!channels.length) return;
+    if (mv) closeMultiview();
+    hideBanner();
+    closeParty();
+    gView = themeList();
+    // back to all channels if the current one isn't in the list (favorites and "starting soon" stay put)
+    if (cur && !gView.includes(cur) && themeIdx !== LIST_FAVS && !SPECIAL_LISTS[themeIdx]?.at) { themeIdx = LIST_ALL; gView = themeList(); }
+    $('theme-name').textContent = listName();
+    gSel = Math.max(0, gView.indexOf(cur));
+    gStart = floorSlot(Date.now());
+    gTime = Date.now();
+    listTime();
+    guide.classList.add('on');
+    tv.classList.add('guide-open');
+    setAmbient(true);
+    renderGuide('center');
+    reportRemote();
+  }
+  function closeGuide() {
+    guide.classList.remove('on');
+    tv.classList.remove('guide-open');
+    setAmbient(false);
+    placePip();
+    reportRemote();
+  }
+
+  // Paints the live picture into a tiny canvas that CSS blurs into the light behind the guide.
+  const ambient = $('ambient'), actx = ambient.getContext('2d');
+  let ambientOn = false, ambientAt = 0;
+  function ambientFrame(t) {
+    if (!ambientOn) return;
+    if (t - ambientAt > 120 && video.readyState >= 2) {
+      actx.drawImage(video, 0, 0, ambient.width, ambient.height);
+      ambientAt = t;
+    }
+    requestAnimationFrame(ambientFrame);
+  }
+  function setAmbient(on) {
+    if (on === ambientOn) return;
+    ambientOn = on;
+    ambient.classList.toggle('on', on);
+    if (on) requestAnimationFrame(ambientFrame);
+  }
+
+  function moveSel(d, wrap = true) {
+    const n = gView.length;
+    if (!n) return;
+    gSel = wrap ? ((gSel + d) % n + n) % n : Math.max(0, Math.min(n - 1, gSel + d));
+    listTime();
+    selectGuide('nearest');
+  }
+
+  function moveTime(dir) {
+    const ch = gView[gSel];
+    if (!ch) return;
+    const p = progAt(ch, gTime), floor = floorSlot(Date.now()), before = gStart;
+    if (dir > 0) {
+      if (!isFinite(p.e) || p.e > Date.now() + HORIZON) return;
+      gTime = p.e;
+      while (gTime >= gStart + winMs()) gStart += SLOT;
+    } else {
+      if (p.s <= floor) return;
+      gTime = Math.max(progAt(ch, p.s - 1).s, floor);
+      while (gTime < gStart) gStart -= SLOT;
+    }
+    if (gStart !== before) renderGuide();
+    else selectGuide(null);
+  }
+
+  const guideClock = () => (innerWidth < 700 ? fmtClock() : `${fmtDate(Date.now())}   ${fmtClock()}`);
+  const cssPx = name => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name));
+
+  // The whole list is built once per render. Moving the highlight (selectGuide) only swaps classes
+  // and scrolls smoothly, so holding an arrow key or spinning the wheel stays fluid.
+  // scroll: 'center' / 'nearest' to bring the highlighted row into view, null to stay put.
+  let gRowEls = [], selRow = null, selCell = null;
+
+  function renderGuide(scroll = null) {
+    if (!guideOpen()) return;
+    const W = winMs(), ws = gStart, we = ws + W;
+    $('g-clock').textContent = guideClock();
+
+    const head = $('g-head');
+    head.textContent = '';
+    const date = document.createElement('div');
+    date.className = 'g-date';
+    date.textContent = fmtDate(ws);
+    const slots = document.createElement('div');
+    slots.className = 'g-slots';
+    for (let t = ws; t < we; t += SLOT) {
+      const s = document.createElement('span');
+      s.style.left = ((t - ws) / W * 100) + '%';
+      s.textContent = fmtTime(t);
+      slots.append(s);
+    }
+    head.append(date, slots);
+
+    const rowsEl = $('g-rows'), keep = rowsEl.scrollTop;
+    rowsEl.textContent = '';
+    gRowEls = [];
+    selRow = selCell = null;
+    if (!gView.length) {
+      const empty = document.createElement('div');
+      empty.className = 'g-empty';
+      if (themeIdx === LIST_FAVS) empty.append(icon('star-a'), '  No favorites yet. Press Shift+F on a channel to add it.  ', icon('star-b'));
+      else empty.textContent = SPECIAL_LISTS[themeIdx]?.empty || 'No channels in this list.';
+      rowsEl.append(empty);
+    }
+    gView.forEach((ch, i) => {
+      const row = guideRow(ch, i, ws, we, W);
+      gRowEls.push(row);
+      rowsEl.append(row);
+    });
+    rowsEl.scrollTop = keep;
+    // the scrollbar's width, so the time header and the now line stay lined up with the rows
+    $('g-grid').style.setProperty('--sb', rowsEl.offsetWidth - rowsEl.clientWidth + 'px');
+    gRowsShown = Math.max(1, Math.floor(rowsEl.clientHeight / (cssPx('--rowh') + cssPx('--gap'))));
+    updateNowLine();
+    selectGuide(scroll);
+  }
+
+  function guideRow(ch, i, ws, we, W) {
+    const row = document.createElement('div');
+    row.className = 'g-row' + (cur && ch.id === cur.id ? ' on-air' : '');
+
+    const chCell = document.createElement('button');
+    chCell.className = 'g-ch';
+    chCell.title = `${ch.num} ${ch.name}`;
+    const num = document.createElement('b');
+    num.textContent = ch.num;
+    const call = document.createElement('span');
+    call.className = 'call';
+    call.textContent = ch.call;
+    chCell.append(num, call);
+    if (isFav(ch)) {
+      const star = document.createElement('span');
+      star.className = 'fav';
+      star.textContent = '★';
+      star.title = 'Favorite';
+      chCell.append(star);
+    }
+    const friends = friendsOn(ch.id);
+    if (friends.length) {
+      const dots = document.createElement('span');
+      dots.className = 'dots';
+      for (const f of friends) {
+        const d = document.createElement('i');
+        d.className = 'dot';
+        d.style.setProperty('--c', f.color);
+        d.title = f.name;
+        dots.append(d);
+      }
+      chCell.append(dots);
+    }
+    chCell.addEventListener('click', () => { tune(ch); closeGuide(); });
+
+    const line = document.createElement('div');
+    line.className = 'g-line';
+    row.progs = [];
+    for (const p of progsBetween(ch, ws, we)) {
+      const a = Math.max(p.s, ws), b = Math.min(p.e, we);
+      if ((b - a) / W < .008) continue; // a minute-long gap between shows would just be a sliver over the next title
+      const cell = document.createElement('button');
+      cell.className = 'g-cell' + (p.tba || p.none ? ' tba' : '') + (!p.tba && !p.none && reminderFor(ch, p.s) ? ' remind' : '');
+      cell.style.left = `${(a - ws) / W * 100}%`;
+      cell.style.width = `calc(${(b - a) / W * 100}% - var(--gap))`;
+      cell.textContent = (p.s < ws ? '‹ ' : '') + p.title + (p.e > we ? ' ›' : '');
+      cell.title = p.title;
+      cell.addEventListener('click', () => {
+        if (cell === selCell) { tune(ch); closeGuide(); return; }
+        gSel = i;
+        gTime = Math.max(p.s, ws);
+        selectGuide('nearest');
+      });
+      row.progs.push({ p, cell });
+      line.append(cell);
+    }
+    row.append(chCell, line);
+    return row;
+  }
+
+  function selectGuide(scroll = 'nearest') {
+    if (selRow) selRow.classList.remove('sel');
+    if (selCell) selCell.classList.remove('sel');
+    selRow = gRowEls[gSel] || null;
+    selCell = null;
+    if (selRow) {
+      selRow.classList.add('sel');
+      const hit = selRow.progs.find(({ p }) => p.s <= gTime && gTime < p.e);
+      if (hit) {
+        selCell = hit.cell;
+        selCell.classList.add('sel');
+      }
+      if (scroll) selRow.scrollIntoView({ block: scroll, behavior: scroll === 'center' ? 'instant' : 'smooth' });
+    }
+    renderGuideInfo();
+    placePip();
+  }
+
+  function updateNowLine() {
+    const W = winMs(), now = Date.now(), line = $('g-now');
+    line.hidden = !(now >= gStart && now < gStart + W);
+    line.style.setProperty('--f', (now - gStart) / W);
+  }
+
+  function renderGuideInfo() {
+    const ch = gView[gSel];
+    if (!ch) return;
+    const now = Date.now(), p = progAt(ch, gTime);
+    $('gi-num').textContent = ch.num;
+    $('gi-call').textContent = ch.call;
+    $('gi-name').textContent = ch.name;
+    $('gi-title').textContent = p.title;
+
+    const meta = $('gi-meta');
+    meta.textContent = '';
+    if (p.s <= now && now < p.e && !p.none) {
+      const on = document.createElement('b');
+      on.textContent = 'On now';
+      meta.append(on, ' · ');
+    }
+    const when = isFinite(p.s) && isFinite(p.e) ? `${fmtTime(p.s)}–${fmtTime(p.e)}` : '';
+    meta.append([progLine(p), when, !p.tba && !p.none && reminderFor(ch, p.s) && 'reminder set'].filter(Boolean).join(' · '));
+    $('gi-desc').textContent = p.desc || (p.none ? ch.desc : '') || '';
+
+    const art = $('gi-art');
+    art.hidden = !p.art;
+    if (p.art && art.getAttribute('src') !== p.art) art.src = p.art;
+  }
+
+  // Shows the live picture inside the guide's preview window.
+  function placePip() {
+    const r = $('pip-slot').getBoundingClientRect();
+    if (!guideOpen() || r.width < 10) {
+      video.classList.remove('pip');
+      video.style.left = video.style.top = video.style.width = video.style.height = '';
+      return;
+    }
+    video.classList.add('pip');
+    video.style.left = r.left + 'px';
+    video.style.top = r.top + 'px';
+    video.style.width = r.width + 'px';
+    video.style.height = r.height + 'px';
+  }
+  addEventListener('resize', () => { if (guideOpen()) renderGuide(); });
+  $('theme-prev').addEventListener('click', () => cycleTheme(-1));
+  $('theme-next').addEventListener('click', () => cycleTheme(1));
+  $('hint-theme').addEventListener('click', () => cycleTheme(1));
+  $('hint-exit').addEventListener('click', closeGuide);
+
+  /* ---------- search ---------- */
+  // Looks through channel names, call signs, numbers and categories, and every show,
+  // episode title and description in the guide data (the next ~9 hours).
+  let sIndex = [], sResults = [], sSel = 0, sTimer = 0;
+  const norm = s => (s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const searchOpen = () => !$('search').hidden;
+
+  function buildSearchIndex() {
+    sIndex = [];
+    for (const ch of channels) {
+      ch.search = {
+        name: norm(ch.name), call: norm(ch.call), group: norm(ch.group), num: String(ch.num),
+        label: norm(groupLabel(ch.group)),
+        eras: norm((ch.eras || []).map(e => (e === '90s' ? '90s nostalgia' : '2000s kid nostalgia')).join(' ')),
+      };
+      for (const raw of ch.progs) {
+        const p = toProg(raw);
+        sIndex.push({ ch, p, title: norm(p.title), sub: norm(p.sub), desc: norm(p.desc) });
+      }
+    }
+  }
+
+  // Whole-text and word-start matches rank above matches in the middle of a word.
+  function matchScore(text, q, words) {
+    if (!text) return 0;
+    if (text === q) return 100;
+    if (text.startsWith(q)) return 88;
+    const padded = ' ' + text;
+    if (padded.includes(' ' + q)) return 74;
+    if (text.includes(q)) return 58;
+    if (words.length > 1 && words.every(w => padded.includes(' ' + w))) return 52;
+    return 0;
+  }
+
+  // Letters in order, for typos and abbreviations like "spngbob". Only used when little else matched.
+  // The letters have to sit close together ("spongebob" for "spngbob"), not be scattered across a long title.
+  function looseScore(text, q) {
+    const s = q.replace(/ /g, '');
+    for (let start = text.indexOf(s[0]); start !== -1; start = text.indexOf(s[0], start + 1)) {
+      let i = 0, k = start;
+      for (; k < text.length && i < s.length; k++) if (text[k] === s[i]) i++;
+      const span = k - start;
+      if (i === s.length && span <= s.length * 1.6) return Math.round(10 + 20 * s.length / span);
+    }
+    return 0;
+  }
+
+  function runSearch() {
+    const q = norm($('s-input').value), words = q ? q.split(' ') : [];
+    if (!q) return renderSearch(words, []);
+    const now = Date.now(), isNum = /^\d+$/.test(q);
+
+    const chans = [];
+    for (const ch of channels) {
+      const k = ch.search;
+      const s = isNum
+        ? (k.num === q ? 100 : k.num.startsWith(q) ? 60 : 0)
+        : Math.max(matchScore(k.name, q, words), matchScore(k.call, q, words) * .9, matchScore(k.group, q, words) * .55,
+            matchScore(k.label, q, words) * .55, matchScore(k.eras, q, words) * .5);
+      if (s) chans.push({ kind: 'channel', ch, s: s + (isFav(ch) ? 5 : 0) }); // favorites edge ahead of equal matches
+    }
+
+    // One result per show per channel: its next airing, plus a count of the later ones.
+    const shows = new Map(), mentions = new Map();
+    if (!isNum) for (const it of sIndex) {
+      if (it.p.e <= now) continue;
+      const key = it.ch.id + '|' + it.title;
+      let s = matchScore(it.title, q, words);
+      if (s) {
+        const prev = shows.get(key);
+        if (prev) prev.more++;
+        else shows.set(key, { kind: 'show', ch: it.ch, p: it.p, s, more: 0 });
+        continue;
+      }
+      s = Math.max(matchScore(it.sub, q, words) * .75, words.every(w => (' ' + it.desc).includes(' ' + w)) ? 34 : 0);
+      const mkey = key + '|' + it.sub;
+      if (s && !mentions.has(mkey)) mentions.set(mkey, { kind: 'mention', ch: it.ch, p: it.p, s, q, words });
+    }
+
+    if (!isNum && q.length >= 4 && chans.length + shows.size < 3) {
+      for (const ch of channels) {
+        const s = chans.some(r => r.ch === ch) ? 0 : looseScore(ch.search.name, q);
+        if (s) chans.push({ kind: 'channel', ch, s });
+      }
+      for (const it of sIndex) {
+        const key = it.ch.id + '|' + it.title;
+        const s = it.p.e > now && !shows.has(key) ? looseScore(it.title, q) : 0;
+        if (s) shows.set(key, { kind: 'show', ch: it.ch, p: it.p, s, more: 0 });
+      }
+    }
+
+    const live = [], later = [];
+    for (const r of shows.values()) (r.p.s <= now ? live : later).push(r);
+    const byScore = (a, b) => b.s - a.s || a.p.s - b.p.s || a.ch.num - b.ch.num;
+    const found = [
+      { name: 'On now', items: live.sort(byScore).slice(0, 6) },
+      { name: 'Coming up', items: later.sort(byScore).slice(0, 8) },
+      { name: 'Channels', items: chans.sort((a, b) => b.s - a.s || a.ch.num - b.ch.num).slice(0, 6) },
+      { name: 'Episodes & mentions', items: [...mentions.values()].sort(byScore).slice(0, 6) },
+    ].filter(g => g.items.length);
+    found.sort((a, b) => b.items[0].s - a.items[0].s); // best match on top; ties keep the order above
+    renderSearch(words, found);
+  }
+
+  // `text` with every query word wrapped in <mark>.
+  function highlight(text, words) {
+    const frag = document.createDocumentFragment();
+    const re = new RegExp(`(${words.map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`, 'ig');
+    let last = 0;
+    String(text).replace(re, (m, _g, i) => {
+      frag.append(text.slice(last, i));
+      const mark = document.createElement('mark');
+      mark.textContent = m;
+      frag.append(mark);
+      last = i + m.length;
+      return m;
+    });
+    frag.append(text.slice(last));
+    return frag;
+  }
+
+  // Why a show matched when its title didn't: the episode title, or the bit of the description.
+  function mentionLine(r) {
+    const p = r.p;
+    if (matchScore(norm(p.sub), r.q, r.words)) return `“${p.sub}”${p.ep ? ' · ' + p.ep : ''}`;
+    const d = p.desc || '', i = d.toLowerCase().indexOf(r.words[0]);
+    if (i < 0) return d.slice(0, 90);
+    const a = Math.max(0, d.lastIndexOf(' ', Math.max(0, i - 40)));
+    return (a ? '…' : '') + d.slice(a, i + 70).trim() + (i + 70 < d.length ? '…' : '');
+  }
+
+  function resultEl(r, i, words) {
+    const now = Date.now();
+    const el = document.createElement('button');
+    el.className = 's-item';
+    el.setAttribute('role', 'option');
+    const lead = document.createElement('div');
+    lead.className = 's-lead';
+    if (r.kind !== 'channel' && r.p.art) {
+      const img = document.createElement('img');
+      img.alt = '';
+      img.src = r.p.art;
+      lead.append(img);
+    } else {
+      lead.textContent = r.ch.num;
+    }
+    const main = document.createElement('div');
+    main.className = 's-main';
+    const title = document.createElement('div');
+    title.className = 's-title';
+    const sub = document.createElement('div');
+    sub.className = 's-sub';
+    const side = document.createElement('div');
+    side.className = 's-side';
+
+    if (r.kind === 'channel') {
+      title.append(highlight(r.ch.name, words));
+      if (isFav(r.ch)) {
+        const star = document.createElement('span');
+        star.className = 'fav';
+        star.textContent = ' ★';
+        title.append(star);
+      }
+      sub.append(highlight(`${r.ch.num} ${r.ch.call} · ${groupLabel(r.ch.group)}`, words));
+      const p = progAt(r.ch, now);
+      side.classList.add('airing');
+      side.textContent = p.none || p.tba ? '' : p.title;
+    } else {
+      title.append(highlight(r.p.title, words));
+      if (r.kind === 'mention') sub.append(highlight(mentionLine(r), words));
+      else sub.textContent = progLine(r.p) || r.ch.name;
+      const where = document.createElement('b');
+      where.textContent = `${r.ch.num} ${r.ch.call}`;
+      const when = document.createElement('span');
+      if (r.p.s <= now) { when.className = 'live'; when.textContent = 'On now'; }
+      else when.textContent = fmtTime(r.p.s) + (r.more ? ` · +${r.more} more` : '');
+      side.append(where, when);
+    }
+    main.append(title, sub);
+    el.append(lead, main, side);
+    el.addEventListener('mousemove', () => { if (sSel !== i) { sSel = i; markSearchSel(false); } });
+    el.addEventListener('click', e => chooseResult(r, e.shiftKey));
+    return el;
+  }
+
+  function searchNote(text) {
+    const el = document.createElement('div');
+    el.className = 's-note';
+    el.textContent = text;
+    return el;
+  }
+
+  function renderSearch(words, found) {
+    const box = $('s-results');
+    box.textContent = '';
+    sResults = [];
+    sSel = 0;
+    if (!words.length) {
+      box.append(searchNote(`Search ${channels.length} channels and everything in the guide: a show, an episode, a channel, a number, or a name from a description.`));
+      return;
+    }
+    if (!found.length) {
+      box.append(searchNote('Nothing in the next few hours matches that. Try fewer words, or a channel name.'));
+      return;
+    }
+    for (const g of found) {
+      const h = document.createElement('div');
+      h.className = 's-group';
+      h.textContent = g.name;
+      box.append(h);
+      for (const r of g.items) box.append(resultEl(r, sResults.push(r) - 1, words));
+    }
+    markSearchSel(true);
+  }
+
+  function markSearchSel(scroll) {
+    const items = $('s-results').querySelectorAll('.s-item');
+    items.forEach((el, k) => el.classList.toggle('sel', k === sSel));
+    if (scroll && items[sSel]) items[sSel].scrollIntoView({ block: 'nearest' });
+  }
+
+  function moveSearch(d) {
+    if (!sResults.length) return;
+    sSel = (sSel + d + sResults.length) % sResults.length;
+    markSearchSel(true);
+  }
+
+  // Enter watches what's on now; anything later (or Shift+Enter) opens the guide on it.
+  function chooseResult(r, toGuide) {
+    if (!r) return;
+    closeSearch();
+    const now = Date.now();
+    const onNow = r.kind === 'channel' || r.p.s <= now;
+    if (onNow && !toGuide) {
+      if (guideOpen()) closeGuide();
+      tune(r.ch);
+    } else {
+      openGuideAt(r.ch, r.kind === 'channel' ? now : r.p.s);
+    }
+  }
+
+  function openSearch() {
+    if (!channels.length || !$('power').classList.contains('off')) return;
+    closeParty();
+    $('search').hidden = false;
+    const input = $('s-input');
+    input.focus({ preventScroll: true });
+    input.select();
+    runSearch();
+  }
+  function closeSearch() {
+    $('search').hidden = true;
+    $('s-input').blur();
+  }
+
+  $('s-input').addEventListener('input', () => { clearTimeout(sTimer); sTimer = setTimeout(runSearch, 60); });
+  $('s-input').addEventListener('keydown', e => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); moveSearch(1); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); moveSearch(-1); }
+    else if (e.key === 'Enter') { e.preventDefault(); clearTimeout(sTimer); if (sTimer) runSearch(); chooseResult(sResults[sSel], e.shiftKey); }
+    else if (e.key === 'Escape') { e.preventDefault(); closeSearch(); }
+  });
+  tv.addEventListener('mousedown', e => {
+    if (searchOpen() && !$('search').contains(e.target) && !$('btn-search').contains(e.target)) closeSearch();
+  });
+  $('hint-search').addEventListener('click', openSearch);
+
+  /* ---------- settings: discord status + look ---------- */
+  // The desktop app passes the status on to Discord (desktop.js); in a browser there's no bridge.
+  const bridge = window.sampsunsat;
+  const PRESENCE_DEFAULTS = { on: true, mode: 'show', custom: 'watching {show} ;3', time: true, party: true };
+  const prefs = (() => { try { return { ...PRESENCE_DEFAULTS, ...JSON.parse(store.get('presence') || '{}') }; } catch { return { ...PRESENCE_DEFAULTS }; } })();
+  // Discord already puts your name above the status, so it's no longer part of it ("{name} is watching" → "watching").
+  if (/\{name\}/.test(prefs.custom)) prefs.custom = prefs.custom.replace(/\{name\}\s*(is\s+)?/gi, '').trim() || PRESENCE_DEFAULTS.custom;
+  const look = (() => { try { return { noise: 'off', ...JSON.parse(store.get('look') || '{}') }; } catch { return { noise: 'off' }; } })();
+  const opts = (() => { try { return { favFirst: false, autoSwitch: false, ...JSON.parse(store.get('opts') || '{}') }; } catch { return { favFirst: false, autoSwitch: false }; } })();
+  let presenceTimer = 0, presenceSoon = 0;
+  const settingsOpen = () => !$('settings').hidden;
+
+  function applyLook() { document.documentElement.dataset.noise = look.noise; }
+  applyLook();
+
+  // What friends see on Discord, under the "Watching SampsunSat" line Discord adds itself (with your name
+  // above it, so it's left out here): the show, then the episode and channel, the poster and time left.
+  function presenceFor() {
+    if (!cur) return null;
+    const now = Date.now(), p = progAt(cur, now);
+    const show = p.none || p.tba ? cur.name : p.title;
+    const fill = t => t.replace(/\{show\}/g, show).replace(/\{channel\}/g, cur.name)
+      .replace(/\{number\}/g, String(cur.num)).replace(/\{episode\}/g, p.sub || '').replace(/\{name\}/g, '').trim();
+    let details, state, image;
+    if (prefs.mode === 'channel') {
+      details = cur.name;
+      state = `channel ${cur.num} · ${cur.call}`;
+      image = cur.logo;
+    } else if (prefs.mode === 'vague') {
+      details = 'flipping through channels';
+      state = 'on SampsunSat';
+    } else {
+      details = prefs.mode === 'custom' ? fill(prefs.custom || PRESENCE_DEFAULTS.custom) : show;
+      state = [p.sub && `“${p.sub}”`, p.ep, `${cur.num} ${cur.name}`].filter(Boolean).join(' · ');
+      image = p.art;
+    }
+    const activity = { details, state };
+    // "logo" is an art asset on the Discord app; show posters and channel logos are image links
+    activity.assets = image
+      ? { large_image: image, large_text: prefs.mode === 'channel' ? cur.name : show, small_image: 'logo', small_text: 'SampsunSat' }
+      : { large_image: 'logo', large_text: 'SampsunSat' };
+    if (prefs.time && prefs.mode !== 'vague' && isFinite(p.s) && isFinite(p.e)) activity.timestamps = { start: p.s, end: p.e };
+    if (prefs.party && party) {
+      const size = party.members.size + 1;
+      activity.party = { id: party.topic.slice(5, 25), size: [size, Math.max(size, 8)] };
+      if (prefs.mode !== 'vague') activity.state += ' · watch party';
+    }
+    return { activity, p };
+  }
+
+  // Sends the status shortly after anything changes, and again when the show changes.
+  function updatePresence() {
+    clearTimeout(presenceSoon);
+    presenceSoon = setTimeout(() => {
+      clearTimeout(presenceTimer);
+      const watching = prefs.on && $('power').classList.contains('off');
+      const got = watching ? presenceFor() : null;
+      if (bridge) bridge.setPresence(got ? got.activity : null);
+      const left = got && isFinite(got.p.e) ? got.p.e - Date.now() : Infinity;
+      if (left < 12 * 3600000) presenceTimer = setTimeout(updatePresence, left + 1500);
+      if (settingsOpen()) renderPreview();
+    }, 800);
+  }
+
+  // One quiet line under the options, so the wording can be checked without opening Discord.
+  function renderPreview() {
+    const got = presenceFor();
+    $('st-preview').textContent = got ? `shows as: ${[got.activity.details, got.activity.state].filter(Boolean).join(' · ')}` : '';
+  }
+
+  function renderSettings() {
+    $('st-on').checked = prefs.on;
+    $('st-more').hidden = !prefs.on;
+    $('st-time').checked = prefs.time;
+    $('st-party').checked = prefs.party;
+    $('st-mode').value = prefs.mode;
+    $('st-custom').hidden = $('st-custom-hint').hidden = prefs.mode !== 'custom';
+    if (document.activeElement !== $('st-custom')) $('st-custom').value = prefs.custom;
+    $('st-noise').value = look.noise;
+    $('st-favfirst').checked = opts.favFirst;
+    $('st-autoswitch').checked = opts.autoSwitch;
+    renderPreview();
+    renderHidden();
+    renderReminders();
+  }
+
+  function savePrefs() {
+    store.set('presence', JSON.stringify(prefs));
+    renderSettings();
+    updatePresence();
+  }
+
+  function openSettings() {
+    if (guideOpen()) closeGuide();
+    closeSearch();
+    closeParty();
+    $('settings').hidden = false;
+    renderSettings();
+    renderMine();
+  }
+  function closeSettings() {
+    $('settings').hidden = true;
+    if ($('settings').contains(document.activeElement)) document.activeElement.blur();
+  }
+
+  for (const id of ['on', 'time', 'party']) $('st-' + id).addEventListener('change', e => { prefs[id] = e.target.checked; savePrefs(); });
+  $('st-mode').addEventListener('change', e => { prefs.mode = e.target.value; savePrefs(); });
+  for (const [id, key] of [['st-favfirst', 'favFirst'], ['st-autoswitch', 'autoSwitch']]) {
+    $(id).addEventListener('change', e => { opts[key] = e.target.checked; store.set('opts', JSON.stringify(opts)); });
+  }
+  $('st-custom').addEventListener('input', e => { prefs.custom = e.target.value; savePrefs(); });
+  $('st-noise').addEventListener('change', e => {
+    look.noise = e.target.value;
+    store.set('look', JSON.stringify(look));
+    applyLook();
+  });
+  $('st-close').addEventListener('click', closeSettings);
+  tv.addEventListener('mousedown', e => {
+    if (settingsOpen() && !$('settings').contains(e.target) && !$('btn-settings').contains(e.target)) closeSettings();
+  });
+
+  /* ---------- watch party ---------- */
+  // Party messages go through ntfy.sh, a free public pub/sub relay. Each message is
+  // encrypted with a key derived from the party code, and sent with cache=no so the
+  // relay doesn't keep it. The topic name is a hash of the code, not the code itself.
+  const RELAY = 'https://ntfy.sh';
+  const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  const REACTIONS = ['😂', '🔥', '😮', '👏', '💀', 'heart']; // 'heart' is the heart icon, not an emoji
+  const COLORS = ['#ff8a5b', '#4fc3f7', '#b39dff', '#7bd88f', '#ff7eb6', '#ffd166', '#5eead4', '#f4a261'];
+  const te = new TextEncoder(), td = new TextDecoder();
+  const me = { id: [...crypto.getRandomValues(new Uint8Array(6))].map(b => b.toString(16).padStart(2, '0')).join(''), name: store.get('name') || '' };
+  let party = null;
+  let lastChatAt = 0, lastReactAt = 0, lastSentAt = 0, tuneSendTimer = 0;
+  // While the host sits on one of their own channels (Settings › my channels), this holds the channel's
+  // link so it rides along with "here" / "beat" / "tune" and everyone following gets it automatically.
+  let myMineShare = null; // { id, chName, link }
+  const mineShareMsg = () => (party && party.host && myMineShare && cur && myMineShare.id === cur.id ? { chName: myMineShare.chName, link: myMineShare.link } : {});
+  const pendingAdds = new Set(); // links being added right now, so here + beat + tune don't add the same one twice
+
+  const colorFor = id => COLORS[[...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % COLORS.length];
+  me.color = colorFor(me.id);
+  const normCode = s => s.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+  const showCode = c => `${c.slice(0, 4)}-${c.slice(4)}`;
+  const newCode = () => [...crypto.getRandomValues(new Uint8Array(8))].map(b => CODE_CHARS[b % CODE_CHARS.length]).join('');
+  const toB64 = bytes => btoa(String.fromCharCode(...bytes));
+  const fromB64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+  const panelOpen = () => $('party').classList.contains('on');
+
+  // The "retrosat" labels below are from the app's old name. Changing them would stop
+  // different builds from finding each other's parties, so they stay.
+  async function deriveRoom(code) {
+    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', te.encode('retrosat-topic:' + code)));
+    const topic = 'rsat_' + [...digest.slice(0, 16)].map(b => b.toString(16).padStart(2, '0')).join('');
+    const base = await crypto.subtle.importKey('raw', te.encode(code), 'PBKDF2', false, ['deriveKey']);
+    const key = await crypto.subtle.deriveKey(
+      { name: 'PBKDF2', salt: te.encode('retrosat-party-v1'), iterations: 150000, hash: 'SHA-256' },
+      base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+    return { topic, key };
+  }
+
+  async function seal(p, msg) {
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const body = te.encode(JSON.stringify({ ...msg, from: me.id, name: me.name, f: !!p.follow, v: 1 }));
+    const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, p.key, body));
+    const out = new Uint8Array(iv.length + ct.length);
+    out.set(iv);
+    out.set(ct, iv.length);
+    return toB64(out);
+  }
+
+  async function unseal(p, text) {
+    try {
+      const bytes = fromB64(text);
+      const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes.slice(0, 12) }, p.key, bytes.slice(12));
+      return JSON.parse(td.decode(pt));
+    } catch {
+      return null; // not ours, or tampered with
+    }
+  }
+
+  // ntfy.sh allows each person (IP) 250 messages a day, so nothing here sends more than it needs to.
+  async function send(msg, p = party) {
+    if (!p) return;
+    lastSentAt = Date.now();
+    try {
+      const r = await fetch(`${RELAY}/${p.topic}?cache=no&firebase=no`, { method: 'POST', body: await seal(p, msg) });
+      if (r.status === 429) addSystem('slow down a lil, the relay is limiting messages ;p');
+    } catch {
+      if (p === party) addSystem('can’t reach the party relay =( check your internet');
+    }
+  }
+
+  async function connect(code, host) {
+    const name = $('p-name').value.trim().slice(0, 20);
+    if (!name) { partyError('pick a name first ;p'); $('p-name').focus({ preventScroll: true }); return; }
+    if (code.length !== 8) { partyError('that code looks off =( it’s 8 letters + numbers, like ABCD-1234'); $('p-code').focus({ preventScroll: true }); return; }
+    partyError('');
+    me.name = name;
+    store.set('name', name);
+
+    const p = { code, host, follow: !host, members: new Map(), hostId: host ? me.id : null, connected: false, greeted: false, chat: [] };
+    Object.assign(p, await deriveRoom(code));
+    p.bye = await seal(p, { t: 'bye' }); // ready for when the window closes
+    if (party) leaveParty();
+    party = p;
+
+    listen(p);
+    addSystem(host ? 'party’s up! send the code to your friends ;3' : 'joining the party…');
+    if (host) celebrate();
+    updatePresence();
+    renderParty();
+  }
+
+  // The relay doesn't keep messages, so anything sent while we were cut off is gone. After a
+  // reconnect we ask again: the host answers with its channel and we catch back up.
+  function listen(p) {
+    const es = new EventSource(`${RELAY}/${p.topic}/sse`);
+    p.es = es;
+    es.onopen = () => {
+      if (party !== p) return;
+      p.connected = true;
+      if (!p.greeted) {
+        p.greeted = true;
+        send({ t: p.host ? 'here' : 'hello', ch: cur && cur.id, host: p.host, ...mineShareMsg() });
+        if (!p.host) setTimeout(() => {
+          if (party === p && !p.hostId) addSystem('no host yet… double-check the code, or wait for them to start it =(');
+        }, 8000);
+      } else if (!p.host) {
+        send({ t: 'hello', ch: cur && cur.id, host: false, again: true });
+      }
+      renderParty();
+    };
+    es.onerror = () => {
+      if (party !== p) return;
+      p.connected = false;
+      renderParty();
+      // the browser retries dropped connections itself, but gives up after an error reply (like a busy relay)
+      if (es.readyState === EventSource.CLOSED) setTimeout(() => { if (party === p && p.es === es) listen(p); }, 5000);
+    };
+    es.onmessage = async e => {
+      let d;
+      try { d = JSON.parse(e.data); } catch { return; }
+      if (d.event && d.event !== 'message') return;
+      const m = await unseal(p, d.message);
+      if (m && party === p) onPartyMessage(m);
+    };
+  }
+
+  function leaveParty() {
+    if (!party) return;
+    const p = party;
+    fetch(`${RELAY}/${p.topic}?cache=no&firebase=no`, { method: 'POST', body: p.bye, keepalive: true }).catch(() => {});
+    p.es.close();
+    party = null;
+    if (vote) { clearInterval(vote.timer); vote = null; renderVote(); }
+    clearTimeout(tuneSendTimer);
+    renderParty();
+    updatePresence();
+    if (guideOpen()) renderGuide();
+  }
+  addEventListener('pagehide', leaveParty);
+
+  function onPartyMessage(m) {
+    if (typeof m !== 'object' || typeof m.t !== 'string' || typeof m.from !== 'string' || m.from === me.id) return;
+    const known = party.members.get(m.from);
+    const member = known || { id: m.from, color: colorFor(m.from) };
+    member.name = String(m.name || 'Guest').slice(0, 20);
+    member.seen = Date.now();
+    if (typeof m.host === 'boolean') member.host = m.host;
+    if (typeof m.f === 'boolean') member.follow = m.f;
+    if (typeof m.ch === 'string' && byId.has(m.ch)) member.ch = m.ch;
+    // people following the host don't announce each change (it would cost everyone a message), so move them along here
+    if (member.host && m.t === 'tune') for (const x of party.members.values()) if (x.follow && !x.host) x.ch = member.ch;
+    if (m.t !== 'bye') party.members.set(m.from, member);
+    if (member.host) party.hostId = m.from;
+
+    switch (m.t) {
+      case 'hello':
+        if (!known) addSystem(`${member.name} joined :)`);
+        // someone coming back after a dropped connection only needs the host's answer
+        if (!m.again || party.host) send({ t: 'here', ch: cur && cur.id, host: party.host, ...mineShareMsg() });
+        break;
+      case 'beat':
+        if (member.host) catchUpToHost(m, false); // quietly fixes anyone who missed a channel change
+        break;
+      case 'here':
+        if (!known) addSystem(`${member.name} is here${member.host ? ' (host)' : ''}`);
+        if (!known && member.host && !party.host) celebrate(); // found the party
+        if (member.host) catchUpToHost(m, false);
+        break;
+      case 'tune':
+        if (member.host) catchUpToHost(m, true);
+        break;
+      case 'vote':
+        addSystem(`${member.name} started a vote ;3`);
+        openVote(m);
+        break;
+      case 'ballot':
+        if (vote && m.id === vote.id && typeof m.pick === 'string') { vote.ballots.set(m.from, m.pick); renderVote(); }
+        break;
+      case 'chat':
+        if (typeof m.text === 'string' && m.text.trim()) addChat(member, m.text.trim().slice(0, 300));
+        break;
+      case 'react':
+        if (REACTIONS.includes(m.emoji)) floatReaction(m.emoji, member.color);
+        break;
+      case 'bye':
+        party.members.delete(m.from);
+        addSystem(`${member.name} left =(`);
+        if (party.hostId === m.from) {
+          party.hostId = null;
+          if (party.follow) { party.follow = false; addSystem('the host left, so you’re on your own now =('); }
+        }
+        break;
+    }
+    renderPeople();
+    if (guideOpen()) renderGuide();
+    else if (banner.classList.contains('on')) renderWatchingWith();
+    if (m.t === 'hello' || m.t === 'bye' || !known) updatePresence(); // party size changed
+  }
+
+  // The host's own channel (Settings › my channels) isn't in anyone else's lineup. Its link rides along
+  // with the channel change, encrypted like everything else.
+  async function mineLink(ch) {
+    try {
+      const r = await fetch('/api/mine/link?id=' + encodeURIComponent(ch.id), { headers: { 'x-sampsunsat': '1' } }).then(r => r.json());
+      return { chName: ch.name, link: r.url && r.url.length <= 1500 ? r.url : undefined };
+    } catch {
+      return { chName: ch.name };
+    }
+  }
+
+  // A guest following the host, and the host is on `m.ch`. If we have that channel we just follow; if it's
+  // one of the host's own channels we don't have, we add it (so following keeps working) and go there.
+  function catchUpToHost(m, announce) {
+    if (!party || party.host) return;
+    if (typeof m.ch === 'string' && byId.has(m.ch)) return followHost(m.ch, announce);
+    if (!party.follow) return; // surfing solo: a channel we don't have isn't our problem
+    if (typeof m.link === 'string' && /^https?:\/\//i.test(m.link)) offerChannel(m);
+    else if (announce) addSystem('the host is on one of their own channels you don’t have, so you’re staying here =(');
+  }
+
+  // Everyone following the host gets the host's own channel added to their lineup and tuned in,
+  // no button to press. The link arrives with the channel change; `pendingAdds` keeps the here/beat/tune
+  // that may all arrive together from adding it more than once.
+  async function offerChannel(m) {
+    const name = typeof m.chName === 'string' ? m.chName.slice(0, 60) : '';
+    const link = m.link;
+    if (pendingAdds.has(link) || byId.has(m.ch)) return;
+    pendingAdds.add(link);
+    addSystem(`the host added “${name || 'a channel'}” — putting it in your channels so you can follow :)`);
+    try {
+      const r = await api('/api/mine/add', { url: link, name }).catch(() => ({ error: 'couldn’t reach the app' }));
+      if (r.error) return addSystem(`couldn’t add the host’s channel: ${r.error}`);
+      await loadLineup();
+      const ch = byId.get(r.first.id);
+      if (ch && party && party.follow) {
+        if (!$('power').classList.contains('off')) $('power').classList.add('off');
+        tune(ch, false, true);
+      }
+    } finally {
+      pendingAdds.delete(link);
+    }
+  }
+
+  /* ---------- votes ---------- */
+  // Anyone in a party can put 2 or 3 channels to a vote. Everyone taps one; after 40 seconds the most
+  // votes wins (a tie goes to the first) and the host switches there, so everyone following comes along.
+  // With no host around, whoever started the vote switches.
+  const VOTE_MS = 40000;
+  let vote = null; // { id, opts: [chId], ends, by, byName, ballots: Map(memberId -> chId), done, winner, timer }
+
+  function startVote(nums) {
+    const picked = [...new Set(nums)].map(n => channels.find(c => c.num === n)).filter(Boolean).slice(0, 3);
+    if (picked.length < 2) { addSystem('pick 2 or 3 channel numbers to vote on, like 100 245 1000'); return; }
+    const msg = { t: 'vote', id: Math.random().toString(36).slice(2, 10), opts: picked.map(c => c.id) };
+    openVote({ ...msg, from: me.id, name: me.name });
+    send(msg);
+  }
+  function openVote(m) {
+    const choices = (Array.isArray(m.opts) ? m.opts : []).filter(id => typeof id === 'string' && byId.has(id)).slice(0, 3);
+    if (choices.length < 2) return;
+    if (vote) clearInterval(vote.timer);
+    // each computer times the vote from when it heard about it, so clocks that disagree don't matter
+    vote = { id: String(m.id), opts: choices, ends: Date.now() + VOTE_MS, by: m.from, byName: String(m.name || 'someone').slice(0, 20), ballots: new Map(), done: false };
+    vote.timer = setInterval(renderVote, 1000);
+    renderVote();
+  }
+  function castVote(chId) {
+    if (!vote || vote.done) return;
+    vote.ballots.set(me.id, chId);
+    send({ t: 'ballot', id: vote.id, pick: chId });
+    renderVote();
+  }
+  function finishVote() {
+    vote.done = true;
+    clearInterval(vote.timer);
+    const counts = vote.opts.map(id => [...vote.ballots.values()].filter(x => x === id).length);
+    vote.winner = vote.opts[counts.indexOf(Math.max(...counts))];
+    const ch = byId.get(vote.winner);
+    addSystem(`the vote picked ${ch.num} ${ch.name} ;3`);
+    const hostHere = party && party.hostId && party.members.has(party.hostId);
+    if (party && (party.host || (!hostHere && vote.by === me.id))) tune(ch);
+    const v = vote;
+    setTimeout(() => { if (vote === v) { vote = null; renderVote(); } }, 5000);
+  }
+  function renderVote() {
+    if (!vote) { $('vote').hidden = true; return; }
+    const left = Math.ceil((vote.ends - Date.now()) / 1000);
+    if (!vote.done && left <= 0) finishVote();
+    if (!vote) return;
+    $('vote').hidden = false;
+    $('vt-head').textContent = vote.done ? 'the votes are in' : `${vote.by === me.id ? 'you' : vote.byName} started a vote: what should we watch?`;
+    const box = $('vt-opts');
+    box.textContent = '';
+    for (const id of vote.opts) {
+      const ch = byId.get(id), p = progAt(ch, Date.now());
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.classList.toggle('mine', vote.ballots.get(me.id) === id);
+      b.classList.toggle('won', vote.done && vote.winner === id);
+      const t = Object.assign(document.createElement('span'), { className: 't', textContent: `${ch.num} ${ch.call} · ${p.title}` });
+      const n = Object.assign(document.createElement('span'), { className: 'n', textContent: [...vote.ballots.values()].filter(x => x === id).length });
+      b.append(t, n);
+      b.addEventListener('click', () => castVote(id));
+      box.append(b);
+    }
+    $('vt-left').textContent = vote.done ? '' : `${left}s left · tap one`;
+  }
+
+  function followHost(chId, announce) {
+    if (!party || party.host || !party.follow) return;
+    const ch = byId.get(chId);
+    if (!ch || (cur && cur.id === ch.id)) return;
+    if (announce) addSystem(`host switched to ${ch.num} ${ch.name}`);
+    if (!$('power').classList.contains('off')) $('power').classList.add('off');
+    tune(ch, false, true);
+  }
+
+  // Tells the party where we are, once we've stopped surfing for a moment.
+  function partyTuned(ch, fromHost) {
+    if (!party) return;
+    clearTimeout(tuneSendTimer);
+    // remember (or forget) the shareable link for the channel we're on, so here/beat carry it too
+    if (party.host && ch.group === 'Mine') mineLink(ch).then(l => { if (cur === ch) myMineShare = { id: ch.id, chName: l.chName, link: l.link }; });
+    else myMineShare = null;
+    if (fromHost) return; // everyone already knows: followers go where the host goes
+    tuneSendTimer = setTimeout(async () => {
+      const msg = { t: 'tune', ch: cur.id, host: party.host };
+      if (party.host && cur.group === 'Mine') Object.assign(msg, await mineLink(cur));
+      send(msg);
+    }, 1200);
+    if (!party.host && party.follow) {
+      const host = party.members.get(party.hostId);
+      if (host && host.ch !== ch.id) {
+        party.follow = false;
+        addSystem('surfing solo now ;p turn on “follow the host’s channel” to sync back up');
+        renderParty();
+      }
+    }
+  }
+
+  const friendsOn = chId => (party ? [...party.members.values()].filter(m => m.ch === chId) : []);
+
+  function renderWatchingWith() {
+    const el = $('b-with');
+    const friends = cur ? friendsOn(cur.id) : [];
+    el.hidden = !friends.length;
+    if (!friends.length) return;
+    el.textContent = '';
+    for (const f of friends) {
+      const d = document.createElement('i');
+      d.className = 'dot';
+      d.style.setProperty('--c', f.color);
+      el.append(d);
+    }
+    const names = document.createElement('b');
+    names.textContent = friends.map(f => f.name).join(', ');
+    el.append('Watching with ', names);
+  }
+
+  function addLine(line) {
+    if (!party) return;
+    party.chat.push(line);
+    if (party.chat.length > 200) party.chat.shift();
+    renderChat();
+    if (!panelOpen()) toast(line);
+  }
+  const addChat = (member, text) => addLine({ who: member.name, color: member.color, text });
+  const addSystem = text => addLine({ text, sys: true });
+
+  function lineEl(line, cls) {
+    const el = document.createElement('div');
+    el.className = cls + (line.sys ? ' sys' : '');
+    if (line.sys) {
+      el.textContent = line.text;
+      if (line.action) {
+        const b = Object.assign(document.createElement('button'), { type: 'button', className: 'act', textContent: line.action.label, disabled: !!line.action.done });
+        b.addEventListener('click', () => {
+          if (line.action.done) return;
+          line.action.done = true;
+          b.disabled = true;
+          line.action.run();
+        });
+        el.append(b);
+      }
+      return el;
+    }
+    const who = document.createElement('b');
+    who.textContent = line.who;
+    who.style.setProperty('--c', line.color);
+    const text = document.createElement('span');
+    text.textContent = line.text;
+    el.append(who, text);
+    return el;
+  }
+
+  function renderChat() {
+    const box = $('p-chat');
+    const stick = box.scrollTop + box.clientHeight >= box.scrollHeight - 30;
+    box.textContent = '';
+    for (const line of party ? party.chat : []) box.append(lineEl(line, 'msg'));
+    if (party && !party.chat.some(l => !l.sys)) {
+      const quiet = document.createElement('div');
+      quiet.className = 'p-quiet';
+      quiet.append(icon('happy'), 'say hi ;3');
+      box.append(quiet);
+    }
+    if (stick) box.scrollTop = box.scrollHeight;
+  }
+
+  function toast(line) {
+    const box = $('toasts');
+    const el = lineEl(line, 'toast panel');
+    box.append(el);
+    while (box.children.length > 4) box.firstChild.remove();
+    setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 450); }, 6000);
+  }
+
+  function floatReaction(emoji, color) {
+    const el = document.createElement('span');
+    el.className = 'rx';
+    if (emoji === 'heart') el.append(icon('heart-b'));
+    else el.textContent = emoji;
+    el.style.left = Math.round(Math.random() * 60) + 'px';
+    el.style.setProperty('--c', color);
+    el.addEventListener('animationend', () => el.remove());
+    $('reactions').append(el);
+  }
+
+  function renderPeople() {
+    const list = $('p-people');
+    list.textContent = '';
+    if (!party) return;
+    const people = [{ ...me, ch: cur && cur.id, host: party.host, self: true }, ...party.members.values()];
+    for (const m of people) {
+      const li = document.createElement('li');
+      const btn = document.createElement('button');
+      btn.title = m.self ? '' : 'Go to their channel';
+      const d = document.createElement('i');
+      d.className = 'dot';
+      d.style.setProperty('--c', m.color);
+      const who = document.createElement('span');
+      who.className = 'who';
+      who.textContent = m.name;
+      const tag = document.createElement('span');
+      tag.className = 'tag';
+      tag.textContent = [m.host && 'host', m.self && 'you'].filter(Boolean).join(', ');
+      const on = document.createElement('span');
+      on.className = 'on';
+      const ch = byId.get(m.ch);
+      on.textContent = ch ? `${ch.num} ${ch.call}` : '';
+      btn.append(d, who, tag, on);
+      if (!m.self && ch) btn.addEventListener('click', () => tune(ch));
+      li.append(btn);
+      list.append(li);
+    }
+    const count = people.length;
+    $('btn-party').textContent = `Party · ${count}`;
+    $('p-status').textContent = party.connected ? `${count} watching` : 'connecting…';
+  }
+
+  function renderParty() {
+    const inParty = !!party;
+    $('p-setup').hidden = inParty;
+    $('p-room').hidden = !inParty;
+    $('p-leave').hidden = !inParty;
+    $('btn-party').classList.toggle('live', inParty);
+    if (!inParty) {
+      $('btn-party').textContent = 'Party';
+      $('p-name').value = me.name;
+      return;
+    }
+    $('p-code-show').textContent = showCode(party.code);
+    $('p-follow-row').hidden = party.host;
+    $('p-follow').checked = party.follow;
+    renderPeople();
+    renderChat();
+  }
+
+  const partyError = msg => { $('p-error').textContent = msg; };
+
+  function openParty() {
+    if (guideOpen()) closeGuide();
+    $('party').classList.add('on');
+    tv.classList.add('party-open');
+    renderParty();
+    (party ? $('p-msg') : (me.name ? $('p-code') : $('p-name'))).focus({ preventScroll: true });
+  }
+  function closeParty() {
+    $('party').classList.remove('on');
+    tv.classList.remove('party-open');
+    if (document.activeElement && $('party').contains(document.activeElement)) document.activeElement.blur();
+  }
+
+  $('p-close').addEventListener('click', closeParty);
+  $('p-leave').addEventListener('click', () => { leaveParty(); $('p-name').focus({ preventScroll: true }); });
+  $('p-start').addEventListener('click', () => connect(newCode(), true));
+  $('p-join').addEventListener('click', () => connect(normCode($('p-code').value), false));
+  $('p-name').addEventListener('keydown', e => { if (e.key === 'Enter') connect(newCode(), true); });
+  $('p-code').addEventListener('input', e => {
+    const c = normCode(e.target.value);
+    e.target.value = c.length > 4 ? showCode(c) : c;
+  });
+  $('p-code').addEventListener('keydown', e => { if (e.key === 'Enter') connect(normCode(e.target.value), false); });
+  $('p-copy').addEventListener('click', async () => {
+    if (!party) return;
+    try { await navigator.clipboard.writeText(showCode(party.code)); $('p-copy').textContent = 'copied :)'; }
+    catch { $('p-copy').textContent = 'couldn’t copy =('; }
+    setTimeout(() => { $('p-copy').textContent = 'copy'; }, 1500);
+  });
+  $('p-vote').addEventListener('submit', e => {
+    e.preventDefault();
+    if (!party) return;
+    startVote(($('p-vote-chs').value.match(/\d+/g) || []).map(Number));
+    $('p-vote-chs').value = '';
+  });
+  $('p-follow').addEventListener('change', e => {
+    if (!party) return;
+    party.follow = e.target.checked;
+    const host = party.members.get(party.hostId);
+    if (party.follow && host) followHost(host.ch, false);
+    send({ t: 'tune', ch: cur && cur.id, host: false }); // so the others know we're following again
+  });
+  $('p-compose').addEventListener('submit', e => {
+    e.preventDefault();
+    const input = $('p-msg'), text = input.value.trim();
+    if (!party || !text || Date.now() - lastChatAt < 700) return;
+    lastChatAt = Date.now();
+    input.value = '';
+    addChat({ name: me.name, color: me.color }, text);
+    send({ t: 'chat', text });
+  });
+  for (const emoji of REACTIONS) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    if (emoji === 'heart') b.append(icon('heart-b'));
+    else b.textContent = emoji;
+    b.setAttribute('aria-label', `React ${emoji}`);
+    b.addEventListener('click', () => {
+      if (!party || Date.now() - lastReactAt < 1200) return;
+      lastReactAt = Date.now();
+      floatReaction(emoji, me.color);
+      send({ t: 'react', emoji });
+    });
+    $('p-reacts').append(b);
+  }
+  // "Still here", only after 4 quiet minutes: any other message already says so.
+  setInterval(() => {
+    if (!party || Date.now() - lastSentAt < 4 * 60000) return;
+    send({ t: 'beat', ch: cur && cur.id, host: party.host, ...mineShareMsg() });
+  }, 60000);
+  setInterval(() => {
+    if (!party) return;
+    const cutoff = Date.now() - 11 * 60000;
+    for (const [id, m] of party.members) if (m.seen < cutoff) party.members.delete(id);
+    renderPeople();
+  }, 60000);
+
+  /* ---------- volume ---------- */
+  let volTimer = 0;
+  const vol = $('vol'), muteBtn = $('btn-mute');
+  function showVolume() {
+    const level = video.muted ? 0 : Math.round(Number(vol.value) * 100);
+    $('vol-bar').querySelector('i').style.width = level + '%';
+    $('vol-num').textContent = video.muted ? '' : level;
+    $('vol-label').textContent = video.muted ? 'Muted' : 'Volume';
+    $('volbox').classList.add('on');
+    clearTimeout(volTimer);
+    volTimer = setTimeout(() => $('volbox').classList.remove('on'), 1600);
+  }
+  function applyVolume(show) {
+    video.volume = Number(vol.value);
+    muteBtn.setAttribute('aria-pressed', String(video.muted));
+    store.set('vol', vol.value);
+    store.set('muted', video.muted ? '1' : '0');
+    if (show) showVolume();
+    if (mv) mvRender();
+    reportRemote();
+  }
+  function nudgeVolume(d) {
+    vol.value = Math.max(0, Math.min(1, Number(vol.value) + d));
+    video.muted = false;
+    applyVolume(true);
+  }
+  function toggleMute() { video.muted = !video.muted; applyVolume(true); }
+  function toggleFullscreen() {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else tv.requestFullscreen?.().catch(() => {});
+  }
+  document.addEventListener('fullscreenchange', () => { if (guideOpen()) setTimeout(renderGuide, 50); });
+
+  /* ---------- remote strip ---------- */
+  let ctlTimer = 0, controlsHover = false;
+  function showControls() {
+    tv.classList.add('show-controls');
+    tv.classList.remove('idle');
+    clearTimeout(ctlTimer);
+    ctlTimer = setTimeout(() => {
+      if (controlsHover) return;
+      tv.classList.remove('show-controls');
+      tv.classList.add('idle');
+    }, 3000);
+  }
+  $('controls').addEventListener('mouseenter', () => { controlsHover = true; });
+  $('controls').addEventListener('mouseleave', () => { controlsHover = false; showControls(); });
+  tv.addEventListener('mousemove', showControls);
+  tv.addEventListener('touchstart', showControls, { passive: true });
+
+  const click = (id, fn) => $(id).addEventListener('click', e => { fn(); e.currentTarget.blur(); });
+  click('btn-guide', () => (guideOpen() ? closeGuide() : openGuide()));
+  click('btn-info', () => (banner.classList.contains('on') ? hideBanner() : showBanner(8000)));
+  click('btn-recall', recall);
+  click('btn-party', () => (panelOpen() ? closeParty() : openParty()));
+  click('btn-fav', () => toggleFav(cur));
+  click('btn-search', () => (searchOpen() ? closeSearch() : openSearch()));
+  click('btn-settings', () => (settingsOpen() ? closeSettings() : openSettings()));
+  click('btn-up', () => step(1));
+  click('btn-down', () => step(-1));
+  click('btn-mute', toggleMute);
+  click('btn-full', toggleFullscreen);
+  click('btn-cc', toggleCaptions);
+  click('btn-sleep', cycleSleep);
+  click('btn-multi', () => cycleMultiview());
+  click('btn-mini', () => setMini(!miniOn));
+  vol.addEventListener('input', () => { video.muted = false; applyVolume(true); });
+  vol.addEventListener('change', () => vol.blur());
+  video.addEventListener('dblclick', toggleFullscreen);
+  video.addEventListener('click', () => { if (!guideOpen()) showBanner(); });
+
+  /* ---------- keyboard (remote) ---------- */
+  document.addEventListener('keydown', e => {
+    if (e.ctrlKey || e.metaKey || e.altKey || !$('power').classList.contains('off')) return;
+    const t = e.target;
+    if ((t instanceof HTMLInputElement && t.type !== 'range' && t.type !== 'checkbox') || t instanceof HTMLTextAreaElement) {
+      if (e.key === 'Escape') t.blur(); // typing in the party panel or search: leave every other key alone
+      return;
+    }
+    if (searchOpen()) {
+      if (e.key === 'Escape') { e.preventDefault(); closeSearch(); }
+      return;
+    }
+    if (settingsOpen()) {
+      if (e.key === 'Escape' || e.key === ',') { e.preventDefault(); closeSettings(); }
+      return;
+    }
+    if (remindOpen() && (e.key === 'Enter' || e.key === 'Escape')) {
+      e.preventDefault();
+      if (e.key === 'Enter' && remindCur) watchReminder(remindCur);
+      else hideReminder();
+      return;
+    }
+    if (miniOn && (e.key === 'Escape' || e.key === 'o' || e.key === 'O')) { e.preventDefault(); setMini(false); return; }
+    const k = e.key, inGuide = guideOpen();
+    const handled = () => { e.preventDefault(); if (!inGuide) showControls(); };
+
+    if (/^[0-9]$/.test(k)) { handled(); typeDigit(k); return; }
+    if (k === 'Enter') {
+      handled();
+      if (digits) commitEntry();
+      else if (inGuide) { tune(gView[gSel]); closeGuide(); }
+      else if (mv) mvHear();
+      else showBanner();
+      return;
+    }
+    if (mv) {
+      switch (k) {
+        case 'ArrowLeft': handled(); mvMove(-1, 0); return;
+        case 'ArrowRight': handled(); mvMove(1, 0); return;
+        case 'ArrowUp': handled(); mvMove(0, -1); return;
+        case 'ArrowDown': handled(); mvMove(0, 1); return;
+        case 'PageUp': handled(); mvStep(1); return;
+        case 'PageDown': handled(); mvStep(-1); return;
+        case 'Escape': case 'Backspace': handled(); closeMultiview(); return;
+      }
+    }
+    if (inGuide) {
+      switch (k) {
+        case 'ArrowUp': handled(); moveSel(-1); return;
+        case 'ArrowDown': handled(); moveSel(1); return;
+        case 'PageUp': handled(); moveSel(-gRowsShown, false); return;
+        case 'PageDown': handled(); moveSel(gRowsShown, false); return;
+        case 'ArrowLeft': handled(); moveTime(-1); return;
+        case 'ArrowRight': handled(); moveTime(1); return;
+        case 't': case 'T': handled(); cycleTheme(e.shiftKey ? -1 : 1); return;
+        case 'n': case 'N': handled(); toggleReminder(gView[gSel], gTime); return;
+        case 'h': case 'H': handled(); hideChannel(gView[gSel], e.shiftKey); return;
+        case 'Escape': case 'g': case 'G': handled(); closeGuide(); return;
+      }
+    }
+    switch (k) {
+      case 'ArrowUp': case 'PageUp': handled(); step(1); break;
+      case 'ArrowDown': case 'PageDown': handled(); step(-1); break;
+      case 'ArrowRight': handled(); nudgeVolume(0.05); break;
+      case 'ArrowLeft': handled(); nudgeVolume(-0.05); break;
+      case 'g': case 'G': handled(); openGuide(); break;
+      case 'p': case 'P': handled(); panelOpen() ? closeParty() : openParty(); break;
+      case '/': case 's': case 'S': handled(); openSearch(); break;
+      case ',': handled(); openSettings(); break;
+      case 'i': case 'I': handled(); banner.classList.contains('on') ? hideBanner() : showBanner(8000); break;
+      case 'Escape': handled(); if (panelOpen()) closeParty(); else { hideBanner(); clearEntry(); } break;
+      case 'r': case 'R': case 'l': case 'L': case 'Backspace': handled(); if (inGuide) closeGuide(); recall(); break;
+      case 'm': case 'M': handled(); toggleMute(); break;
+      case 'c': case 'C': handled(); toggleCaptions(); break;
+      case 'b': case 'B': handled(); rewindTape(); break;
+      case 'z': case 'Z': handled(); cycleSleep(); break;
+      case 'v': case 'V': handled(); cycleMultiview(); break;
+      case 'o': case 'O': handled(); setMini(!miniOn); break;
+      case 'f': case 'F': handled(); if (e.shiftKey) toggleFav(inGuide ? gView[gSel] : cur); else toggleFullscreen(); break;
+    }
+  });
+
+  /* ---------- phone remote ---------- */
+  // Settings › phone remote has the server open a second, wi-fi facing port behind a random link (server.js).
+  // The phone page posts button presses there; they arrive here as events and go through the same
+  // functions the keyboard uses. What's on gets reported back so the phone can show it.
+  const api = (path, body) => fetch(path, { method: 'POST', headers: { 'content-type': 'application/json', 'x-sampsunsat': '1' },
+    body: JSON.stringify(body || {}) }).then(r => r.json());
+  const remotePref = (() => { try { return JSON.parse(store.get('remote') || '{}'); } catch { return {}; } })();
+  let remoteOn = false, reportTimer = 0;
+
+  function remoteState() {
+    const p = cur ? progAt(cur, Date.now()) : null;
+    const timed = p && isFinite(p.s) && isFinite(p.e);
+    return {
+      powered: $('power').classList.contains('off'), guide: guideOpen(), multi: !!mv, muted: video.muted, volume: Math.round(Number(vol.value) * 100),
+      ch: cur && { id: cur.id, num: cur.num, call: cur.call, name: cur.name },
+      show: p && !p.none ? { title: p.title, sub: p.sub || '', ep: p.ep || '', art: /^https:/.test(p.art || '') ? p.art : '', s: timed ? p.s : 0, e: timed ? p.e : 0 } : null,
+      favs: channels.filter(c => isFav(c)).slice(0, 30).map(c => ({ id: c.id, num: c.num, name: c.name })),
+    };
+  }
+  function reportRemote() {
+    if (!remoteOn) return;
+    clearTimeout(reportTimer);
+    reportTimer = setTimeout(() => api('/api/remote/state', remoteState()).catch(() => {}), 250);
+  }
+  setInterval(reportRemote, 20000); // keeps the phone's "now playing" current as shows change
+
+  function remoteCommand({ cmd, arg }) {
+    if (!$('power').classList.contains('off')) {
+      if ((cmd === 'power' || cmd === 'ok') && !$('power-btn').disabled) $('power-btn').click();
+      return reportRemote();
+    }
+    if (cmd === 'power') return powerOff();
+    if (mv) {
+      const multi = { left: () => mvMove(-1, 0), right: () => mvMove(1, 0), up: () => mvMove(0, -1), down: () => mvMove(0, 1),
+        ok: mvHear, back: () => closeMultiview(), 'ch+': () => mvStep(1), 'ch-': () => mvStep(-1) }[cmd];
+      if (multi) { multi(); return reportRemote(); }
+    }
+    if (searchOpen() || settingsOpen()) {
+      closeSearch();
+      closeSettings();
+      if (cmd === 'back') return reportRemote();
+    }
+    const inGuide = guideOpen();
+    switch (cmd) {
+      case 'ch+': step(1); break;
+      case 'ch-': step(-1); break;
+      case 'vol+': nudgeVolume(0.05); break;
+      case 'vol-': nudgeVolume(-0.05); break;
+      case 'mute': toggleMute(); break;
+      case 'guide': inGuide ? closeGuide() : openGuide(); break;
+      case 'info': banner.classList.contains('on') ? hideBanner() : showBanner(8000); break;
+      case 'recall': if (inGuide) closeGuide(); recall(); break;
+      case 'fav': toggleFav(inGuide ? gView[gSel] : cur); break;
+      case 'up': inGuide ? moveSel(-1) : step(1); break;
+      case 'down': inGuide ? moveSel(1) : step(-1); break;
+      case 'left': inGuide ? moveTime(-1) : nudgeVolume(-0.05); break;
+      case 'right': inGuide ? moveTime(1) : nudgeVolume(0.05); break;
+      case 'ok':
+        if (digits) commitEntry();
+        else if (inGuide) { tune(gView[gSel]); closeGuide(); }
+        else showBanner();
+        break;
+      case 'back':
+        if (inGuide) closeGuide();
+        else if (panelOpen()) closeParty();
+        else { hideBanner(); clearEntry(); }
+        break;
+      case 'digit': if (/^[0-9]$/.test(String(arg))) typeDigit(String(arg)); break;
+      case 'tune': { const ch = byId.get(String(arg)); if (ch) { if (inGuide) closeGuide(); tune(ch); } break; }
+    }
+    reportRemote();
+  }
+  new EventSource('/api/remote/commands').onmessage = e => { try { remoteCommand(JSON.parse(e.data)); } catch {} };
+
+  function showRemote(r) {
+    remoteOn = !!r.on;
+    $('rm-on').checked = remoteOn;
+    $('rm-box').hidden = !remoteOn;
+    $('rm-error').hidden = !r.error;
+    $('rm-error').textContent = r.error || '';
+    if (!remoteOn) return;
+    $('rm-url').textContent = r.url;
+    if (window.qrcode) {
+      const qr = qrcode(0, 'M');
+      qr.addData(r.url);
+      qr.make();
+      $('rm-qr').innerHTML = qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+    }
+    reportRemote();
+  }
+  // Keeps the same link between launches so a phone bookmark keeps working; "new link" makes a fresh one.
+  async function setRemote(on, fresh) {
+    try {
+      if (!on || fresh) await api('/api/remote/stop');
+      const r = on ? await api('/api/remote/start', fresh ? {} : { key: remotePref.key, port: remotePref.port }) : { on: false };
+      Object.assign(remotePref, { on, key: r.key || remotePref.key, port: r.port || remotePref.port });
+      store.set('remote', JSON.stringify(remotePref));
+      showRemote(r);
+    } catch {
+      showRemote({ on: false, error: 'couldn’t start the remote. try again?' });
+    }
+  }
+  $('rm-on').addEventListener('change', e => setRemote(e.target.checked));
+  $('rm-new').addEventListener('click', () => setRemote(true, true));
+  if (remotePref.on) setRemote(true);
+
+  /* ---------- my channels ---------- */
+  // Settings › my channels: paste a stream or IPTV playlist link and it joins the lineup from 2000 up (server.js).
+  async function renderMine() {
+    try {
+      const { sources, canShare, sharing } = await fetch('/api/mine').then(r => r.json());
+      // the share toggle only shows on the author's copy (the one signed in to github)
+      $('my-share-row').hidden = !canShare;
+      $('my-share').checked = !!sharing;
+      $('my-share-note').hidden = !sharing;
+      if (sharing) $('my-share-note').textContent = 'your channels show up in everyone’s app under “shared channels”.';
+      const list = $('my-list');
+      list.textContent = '';
+      for (const s of sources) {
+        const li = document.createElement('li');
+        const name = Object.assign(document.createElement('span'), { className: 'nm', textContent: s.name, title: s.url });
+        const count = Object.assign(document.createElement('span'), { className: 'ct', textContent: s.kind === 'stream' ? 'stream' : `${s.count} channels` });
+        const remove = Object.assign(document.createElement('button'), { type: 'button', textContent: '×', title: 'Remove' });
+        remove.setAttribute('aria-label', `Remove ${s.name}`);
+        remove.addEventListener('click', async () => {
+          await api('/api/mine/remove', { id: s.id }).catch(() => {});
+          await loadLineup().catch(() => {});
+          mineNote('');
+          renderMine();
+        });
+        li.append(name, count, remove);
+        list.append(li);
+      }
+    } catch {}
+  }
+  const mineNote = text => { $('my-msg').hidden = !text; $('my-msg').textContent = text; };
+  $('my-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const url = $('my-url').value.trim();
+    if (!url) return $('my-url').focus({ preventScroll: true });
+    $('my-add').disabled = true;
+    mineNote('checking the link…');
+    try {
+      const r = await api('/api/mine/add', { url, name: $('my-name').value.trim() });
+      if (r.error) throw new Error(r.error);
+      await loadLineup();
+      const n = r.source.count;
+      mineNote(n === 1 ? `added on ${r.first.num} :)` : `added ${n} channels, starting at ${r.first.num} :)`);
+      $('my-url').value = $('my-name').value = '';
+      renderMine();
+      const ch = byId.get(r.first.id);
+      if (ch && $('power').classList.contains('off')) tune(ch);
+    } catch (err) {
+      mineNote(err.message || 'couldn’t add that =(');
+    }
+    $('my-add').disabled = false;
+  });
+
+  $('my-share').addEventListener('change', async e => {
+    const on = e.target.checked;
+    $('my-share').disabled = true;
+    $('my-share-note').hidden = false;
+    $('my-share-note').textContent = on ? 'publishing…' : 'sharing off; what you already shared stays up until you change it.';
+    const r = await api('/api/mine/share', { on }).catch(() => ({ error: 'couldn’t reach the app' }));
+    $('my-share').disabled = false;
+    if (r.error) { $('my-share').checked = false; $('my-share-note').textContent = r.error; return; }
+    if (on) $('my-share-note').textContent = 'shared :) your channels show up in everyone’s app under “shared channels”.';
+  });
+
+  for (const b of document.querySelectorAll('.my-quick button')) b.addEventListener('click', () => {
+    $('my-url').value = b.dataset.url;
+    $('my-name').value = b.dataset.name;
+    $('my-form').requestSubmit();
+  });
+
+  // A small list in settings, one row per thing with a × to undo it.
+  function settingsList(el, rows) {
+    el.textContent = '';
+    for (const { text, note, undo } of rows) {
+      const li = document.createElement('li');
+      const name = Object.assign(document.createElement('span'), { className: 'nm', textContent: text, title: text });
+      const ct = Object.assign(document.createElement('span'), { className: 'ct', textContent: note || '' });
+      const x = Object.assign(document.createElement('button'), { type: 'button', textContent: '×', title: 'Remove' });
+      x.setAttribute('aria-label', `Remove ${text}`);
+      x.addEventListener('click', undo);
+      li.append(name, ct, x);
+      el.append(li);
+    }
+  }
+
+  function renderHidden() {
+    const rows = [...hiddenGroups].map(g => ({ text: groupLabel(g), note: 'category', undo: () => { hiddenGroups.delete(g); saveHidden(); renderHidden(); } }))
+      .concat([...hidden].map(id => byId.get(id)).filter(Boolean).map(c => ({ text: `${c.num} ${c.name}`, note: 'hidden', undo: () => { hidden.delete(c.id); saveHidden(); renderHidden(); } })));
+    settingsList($('hd-list'), rows);
+  }
+
+  /* ---------- captions ---------- */
+  // Most channels carry closed captions inside the video; hls.js turns them into text tracks. C toggles.
+  let ccOn = store.get('cc') === '1';
+  function applyCaptions() {
+    let showing = false;
+    for (const t of video.textTracks) {
+      if (t.kind !== 'captions' && t.kind !== 'subtitles') continue;
+      t.mode = ccOn && !showing ? 'showing' : 'hidden'; // just the first one: CC1, not CC1 and CC3 on top of each other
+      if (t.mode === 'showing') showing = true;
+    }
+    $('btn-cc').setAttribute('aria-pressed', String(ccOn));
+  }
+  video.textTracks.addEventListener('addtrack', applyCaptions);
+  function toggleCaptions() {
+    ccOn = !ccOn;
+    store.set('cc', ccOn ? '1' : '0');
+    applyCaptions();
+    toast({ sys: true, text: ccOn ? 'captions on (if the channel has them)' : 'captions off' });
+  }
+  applyCaptions();
+
+  /* ---------- power off + sleep timer ---------- */
+  function powerOff() {
+    clearSleep();
+    if (mv) closeMultiview(true);
+    if (miniOn) setMini(false);
+    if (guideOpen()) closeGuide();
+    closeSearch();
+    closeSettings();
+    closeParty();
+    hideBanner();
+    hideSignal();
+    clearEntry();
+    tuneToken++;
+    teardown();
+    tv.classList.remove('powered', 'show-controls');
+    $('power').classList.remove('off');
+    startOrbit();
+    $('power-btn').focus({ preventScroll: true });
+    updatePresence();
+    reportRemote();
+  }
+
+  // Z: off in 30, 60, 90 or 120 minutes, then off again. A popup a minute before gives a chance to keep watching.
+  const SLEEP_STEPS = [0, 30, 60, 90, 120];
+  let sleepStep = 0, sleepAt = 0, sleepTimer = 0, sleepWarn = 0;
+  function clearSleep() {
+    clearTimeout(sleepTimer);
+    clearTimeout(sleepWarn);
+    sleepStep = sleepAt = 0;
+    renderSleep();
+  }
+  function cycleSleep() {
+    const step = (sleepStep + 1) % SLEEP_STEPS.length, mins = SLEEP_STEPS[step];
+    clearSleep();
+    sleepStep = step;
+    if (mins) {
+      sleepAt = Date.now() + mins * 60000;
+      sleepWarn = setTimeout(() => toast({ sys: true, text: 'turning off in a minute. press Z to keep watching' }), (mins - 1) * 60000);
+      sleepTimer = setTimeout(powerOff, mins * 60000);
+    }
+    renderSleep();
+    toast({ sys: true, text: mins ? `sleep timer: off in ${mins} min` : 'sleep timer off' });
+  }
+  function renderSleep() {
+    $('btn-sleep').textContent = sleepAt ? `Sleep ${Math.max(1, Math.round((sleepAt - Date.now()) / 60000))}m` : 'Sleep';
+    $('btn-sleep').setAttribute('aria-pressed', String(!!sleepAt));
+  }
+  setInterval(() => { if (sleepAt) renderSleep(); }, 30000);
+
+  /* ---------- mini player ---------- */
+  // O: the window shrinks to a small always-on-top picture in the corner (desktop.js does the window part).
+  // Drag it by the picture; double-click, Esc or the button brings the full size back.
+  // In a browser it uses the browser's own picture-in-picture instead.
+  let miniOn = false;
+  function setMini(on) {
+    if (!bridge || !bridge.setMini) {
+      if (on && video.requestPictureInPicture) video.requestPictureInPicture().catch(() => {});
+      else if (document.pictureInPictureElement) document.exitPictureInPicture().catch(() => {});
+      return;
+    }
+    if (on) {
+      if (guideOpen()) closeGuide();
+      if (mv) closeMultiview();
+      closeSearch();
+      closeSettings();
+    }
+    bridge.setMini(on);
+  }
+  if (bridge && bridge.onMini) bridge.onMini(on => {
+    miniOn = on;
+    tv.classList.toggle('mini', on);
+    $('btn-mini').setAttribute('aria-pressed', String(on));
+  });
+  $('mini-exit').addEventListener('click', () => setMini(false));
+
+  /* ---------- reminders ---------- */
+  // N on a show in the guide. When it starts you get a card (plus a Windows notification if the app is in
+  // the background), or the TV just switches if "switch to the show by itself" is on.
+  const reminders = loadIds('reminders'); // [{ ch, s, title }]
+  const saveReminders = () => store.set('reminders', JSON.stringify(reminders));
+  const reminderFor = (ch, s) => reminders.find(r => r.ch === ch.id && r.s === s);
+  let remindTimer = 0, remindCur = null;
+
+  function toggleReminder(ch, t) {
+    if (!ch) return;
+    const p = progAt(ch, t);
+    if (p.none || p.tba || !(p.s > Date.now())) { toast({ sys: true, text: 'pick a show that hasn’t started yet ;p' }); return; }
+    const had = reminderFor(ch, p.s);
+    if (had) reminders.splice(reminders.indexOf(had), 1);
+    else reminders.push({ ch: ch.id, s: p.s, title: p.title });
+    saveReminders();
+    toast({ sys: true, text: had ? `reminder off for ${p.title}` : `i’ll remind you when ${p.title} starts (${fmtTime(p.s)}) :)` });
+    if (!had && window.Notification && Notification.permission === 'default') Notification.requestPermission().catch(() => {});
+    if (guideOpen()) renderGuide();
+  }
+
+  function checkReminders() {
+    const now = Date.now();
+    for (const r of [...reminders]) {
+      if (r.s - now > 30000) continue;
+      reminders.splice(reminders.indexOf(r), 1);
+      saveReminders();
+      const ch = byId.get(r.ch);
+      if (ch && now - r.s < 10 * 60000) fireReminder(r, ch); // long past means the app was closed: skip it
+    }
+  }
+  setInterval(checkReminders, 10000);
+
+  function watchReminder(ch) {
+    hideReminder();
+    if (!$('power').classList.contains('off')) {
+      $('power').classList.add('off');
+      scheduleCameos();
+    }
+    if (guideOpen()) closeGuide();
+    tune(ch);
+    showControls();
+  }
+  function fireReminder(r, ch) {
+    const where = `${ch.num} ${ch.call} · ${ch.name}`;
+    if (document.hidden || !document.hasFocus()) {
+      try {
+        const n = new Notification(`${r.title} is starting`, { body: where, icon: 'logo.png' });
+        n.onclick = () => { if (bridge && bridge.focus) bridge.focus(); watchReminder(ch); };
+      } catch {}
+    }
+    if (opts.autoSwitch) {
+      watchReminder(ch);
+      toast({ sys: true, text: `switched over for ${r.title} :)` });
+      return;
+    }
+    remindCur = ch;
+    $('rd-title').textContent = r.title;
+    $('rd-where').textContent = where;
+    $('remind').hidden = false;
+    clearTimeout(remindTimer);
+    remindTimer = setTimeout(hideReminder, 90000);
+  }
+  function hideReminder() { clearTimeout(remindTimer); $('remind').hidden = true; remindCur = null; }
+  const remindOpen = () => !$('remind').hidden;
+  $('rd-watch').addEventListener('click', () => { if (remindCur) watchReminder(remindCur); });
+  $('rd-skip').addEventListener('click', hideReminder);
+
+  function renderReminders() {
+    const rows = reminders.slice().sort((a, b) => a.s - b.s).map(r => {
+      const ch = byId.get(r.ch);
+      return { text: r.title, note: `${fmtTime(r.s)}${ch ? ` · ${ch.num}` : ''}`, undo: () => { reminders.splice(reminders.indexOf(r), 1); saveReminders(); renderReminders(); } };
+    });
+    settingsList($('rmd-list'), rows);
+  }
+
+  /* ---------- multiview ---------- */
+  // V: 2 channels side by side, V again for 4, V once more (or Esc) back to one picture. Each tile has its
+  // own little player. One tile is heard (♪), one has the highlight for arrows, channel keys and numbers;
+  // Enter makes the highlighted one heard. Leaving goes to the channel you were hearing.
+  let mv = null; // { n, tiles: [{ ch, el, video, label, hls }], focus, audio }
+  let mvHintTimer = 0;
+
+  // Starting picks: what's on, then favorites, recently watched, then the next channels up.
+  function mvPicks(n) {
+    const picks = [cur];
+    for (const id of [...favs, ...recent]) {
+      const c = byId.get(id);
+      if (c && !picks.includes(c) && shown(c)) picks.push(c);
+    }
+    const list = channels.filter(shown), at = Math.max(0, list.indexOf(cur));
+    for (let i = 1; picks.length < n && i < list.length; i++) {
+      const c = list[(at + i) % list.length];
+      if (!picks.includes(c)) picks.push(c);
+    }
+    return picks.slice(0, n);
+  }
+
+  function mvLabel(tile) {
+    const b = document.createElement('b');
+    b.textContent = `${tile.ch.num} ${tile.ch.call}`;
+    tile.label.textContent = '';
+    tile.label.append(b, progAt(tile.ch, Date.now()).title);
+  }
+
+  function mvLoad(tile, ch) {
+    if (!ch) return;
+    tile.ch = ch;
+    if (tile.hls) { tile.hls.destroy(); tile.hls = null; }
+    if (tile.tape) { tile.tape.stop(); tile.tape = null; }
+    if (ch.group === 'Tapes') {
+      tile.tape = playTape(tile.video, ch, () => {});
+      mvLabel(tile);
+      return reportRemote();
+    }
+    const src = WEB ? WEB.stream(ch.id) : '/stream/' + encodeURIComponent(ch.id);
+    if (window.Hls && Hls.isSupported()) {
+      tile.hls = new Hls({ maxBufferLength: 10, backBufferLength: 5, capLevelToPlayerSize: true });
+      tile.hls.on(Hls.Events.MANIFEST_PARSED, () => tile.video.play().catch(() => {}));
+      tile.hls.loadSource(src);
+      tile.hls.attachMedia(tile.video);
+    } else {
+      tile.video.src = src;
+      tile.video.play().catch(() => {});
+    }
+    mvLabel(tile);
+    reportRemote();
+  }
+
+  function mvRender() {
+    mv.tiles.forEach((t, i) => {
+      t.el.classList.toggle('focus', i === mv.focus);
+      t.el.classList.toggle('audio', i === mv.audio);
+      t.video.muted = i !== mv.audio || video.muted;
+      t.video.volume = Number(vol.value);
+    });
+  }
+
+  function mvTeardown() {
+    if (!mv) return;
+    for (const t of mv.tiles) {
+      if (t.hls) t.hls.destroy();
+      if (t.tape) t.tape.stop();
+      t.video.removeAttribute('src');
+      t.video.load();
+    }
+    $('multi').textContent = '';
+  }
+
+  function openMultiview(n) {
+    if (!cur || !$('power').classList.contains('off')) return;
+    if (guideOpen()) closeGuide();
+    closeSearch();
+    closeSettings();
+    hideBanner();
+    hideSignal();
+    if (miniOn) setMini(false);
+    const prev = mv ? mv.tiles.map(t => t.ch) : [];
+    const heard = mv ? mv.tiles[mv.audio].ch : cur, focus = mv ? Math.min(mv.focus, n - 1) : 0;
+    mvTeardown();
+    const chans = prev.slice(0, n);
+    for (const c of mvPicks(n)) if (chans.length < n && !chans.includes(c)) chans.push(c);
+    tuneToken++;
+    teardown(); // the single picture stops while the tiles play
+    const box = $('multi');
+    box.className = 'n' + n;
+    box.hidden = false;
+    mv = { n, tiles: [], focus, audio: Math.max(0, chans.indexOf(heard)) };
+    chans.forEach((ch, i) => {
+      const el = document.createElement('div');
+      el.className = 'mv-tile';
+      const v = document.createElement('video');
+      v.playsInline = true;
+      v.muted = true;
+      const label = document.createElement('div');
+      label.className = 'mv-label';
+      el.append(v, label);
+      box.append(el);
+      const tile = { el, video: v, label, hls: null, ch };
+      el.addEventListener('click', () => { mv.focus = mv.audio = i; mvRender(); });
+      el.addEventListener('dblclick', () => { mv.audio = i; closeMultiview(); });
+      mv.tiles.push(tile);
+      mvLoad(tile, ch);
+    });
+    tv.classList.add('multi');
+    mvRender();
+    $('mv-hint').hidden = false;
+    $('mv-hint').style.opacity = 1;
+    clearTimeout(mvHintTimer);
+    mvHintTimer = setTimeout(() => { $('mv-hint').style.opacity = 0; }, 6000);
+    reportRemote();
+  }
+
+  // noTune: something else is about to tune (a guide pick, the party host)
+  function closeMultiview(noTune) {
+    if (!mv) return;
+    const heard = mv.tiles[mv.audio] && mv.tiles[mv.audio].ch;
+    mvTeardown();
+    mv = null;
+    $('multi').hidden = true;
+    $('mv-hint').hidden = true;
+    tv.classList.remove('multi');
+    if (!noTune && heard) tune(heard);
+  }
+
+  const cycleMultiview = () => (!mv ? openMultiview(2) : mv.n === 2 ? openMultiview(4) : closeMultiview());
+
+  function mvMove(dx, dy) {
+    const n = mv.tiles.length, rows = Math.ceil(n / 2);
+    const r = Math.floor(mv.focus / 2), c = mv.focus % 2;
+    const j = ((r + dy + rows) % rows) * 2 + (c + dx + 2) % 2;
+    if (j < n) mv.focus = j;
+    mvRender();
+  }
+
+  function mvStep(d) {
+    const t = mv.tiles[mv.focus], list = channels.filter(shown);
+    if (!list.length) return;
+    const i = list.indexOf(t.ch);
+    mvLoad(t, list[((i + d) % list.length + list.length) % list.length]);
+  }
+  const mvHear = () => { mv.audio = mv.focus; mvRender(); };
+
+  for (const b of document.querySelectorAll('.use-site')) b.addEventListener('click', () => { if (bridge && bridge.openSite) bridge.openSite(); else window.open(SITE, '_blank', 'noopener'); });
+
+  /* ---------- updates ---------- */
+  // desktop.js checks GitHub for a newer version. Small updates download quietly and go in when the app
+  // restarts; a bigger one (new Electron) links to the new zip.
+  function renderUpdate(u = {}) {
+    const el = $('up-note');
+    el.textContent = `SampsunSat ${u.current || ''}`.trim();
+    const link = (label, action) => {
+      const b = Object.assign(document.createElement('button'), { type: 'button', textContent: label });
+      b.addEventListener('click', () => bridge.update(action));
+      return b;
+    };
+    const say = {
+      dev: ' · running from source, no auto updates', off: ' · auto updates aren’t set up', checking: ' · checking for updates…',
+      downloading: ` · downloading ${u.version}…`, latest: ' · up to date', error: ' · couldn’t check for updates',
+      ready: ` · ${u.version} installs next time you open`, manual: ` · ${u.version} is out`,
+    }[u.state] || '';
+    el.append(say);
+    // the restart link is optional — the update goes in by itself on the next launch, no need to press it
+    if (u.state === 'ready') el.append(link('restart now', 'restart'));
+    if (u.state === 'manual') el.append(link('get it', 'open'));
+    if (u.state === 'latest' || u.state === 'error') el.append(link('check', 'check'));
+  }
+  // Shows a small note once, the first time the app runs on a newer version than last time.
+  let noted = false;
+  function noteUpdated(current) {
+    if (noted || !current) return;
+    noted = true;
+    const prev = store.get('ranVersion');
+    store.set('ranVersion', current);
+    if (prev && prev !== current) toast({ sys: true, text: `updated to SampsunSat ${current} :)` });
+  }
+  if (bridge && bridge.onUpdate) bridge.onUpdate(u => {
+    renderUpdate(u);
+    noteUpdated(u.current);
+    // a new version downloads quietly and goes in on the next restart — no pop-up nagging to click.
+    // only a release that needs a new engine (manual) asks, since that one the person has to fetch.
+    if (!u.quiet && u.state === 'manual') toast({ sys: true, text: `SampsunSat ${u.version} is out`, action: { label: 'get it', run: () => bridge.update('open') } });
+  });
+  else renderUpdate({ state: 'off' });
+
+  /* ---------- clock + data refresh ---------- */
+  setInterval(() => {
+    if (guideOpen()) { $('g-clock').textContent = guideClock(); updateNowLine(); } // keeps the clock and the now line moving
+    if (banner.classList.contains('on')) $('b-clock').textContent = fmtClock();
+    if (mv) mv.tiles.forEach(mvLabel);
+  }, 30000);
+
+  let lineupUpdated = 0;
+  async function loadLineup() {
+    const r = await fetch('/api/lineup');
+    if (!r.ok) throw new Error('lineup ' + r.status);
+    const data = await r.json();
+    if (!data.channels.length) throw new Error('empty lineup');
+    lineupUpdated = data.updated;
+    channels = data.channels;
+    groups = data.groups;
+    byId = new Map(channels.map(c => [c.id, c]));
+    buildSearchIndex();
+    if (cur) cur = byId.get(cur.id) || cur;
+    if (last) last = byId.get(last.id) || last;
+    if (guideOpen()) {
+      const keep = gView[gSel];
+      gView = themeList();
+      gSel = Math.max(0, keep ? gView.findIndex(c => c.id === keep.id) : 0);
+      renderGuide();
+    }
+  }
+  // The server rebuilds the lineup hourly (and when the daily bonus-channel check finishes); pick it up when it changes.
+  setInterval(async () => {
+    try {
+      const { updated } = await fetch('/api/updated').then(r => r.json());
+      if (updated !== lineupUpdated) await loadLineup();
+    } catch {}
+  }, 60000);
+
+  /* ---------- easter eggs ---------- */
+  // Flaticon icons (credited on the power screen and in the README). Line icons are tinted to the
+  // theme with CSS masks; the full-colour ones and the animated GIFs are shown as images.
+  const DOODLES = ['footprint', 'paw-print', 'cat-whiskers', 'fireworks', 'star-a', 'star-b', 'rabbit', 'pigeon',
+    'dove-peace', 'dove-a', 'dove-b', 'meeting', 'heart-a', 'heart-b', 'happy', 'cat', 'animal-test', 'experiment', 'mouse'];
+  const TINT = { 'heart-a': '255, 126, 182', 'heart-b': '255, 126, 182', 'star-a': '127, 220, 255', 'star-b': '127, 220, 255' };
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const pick = list => list[Math.floor(Math.random() * list.length)];
+
+  function icon(name, size) {
+    const el = document.createElement('i');
+    el.className = 'ico';
+    el.style.setProperty('--src', `url("icons/${name}.png")`);
+    if (size) el.style.width = el.style.height = size + 'px';
+    return el;
+  }
+
+  function pic(file) {
+    const el = document.createElement('img');
+    el.alt = '';
+    el.src = `icons/${file}`;
+    return el;
+  }
+
+  // The power screen fills with ~30 doodles in three depth layers, new spots every launch and kept
+  // clear of the middle. They drift and twinkle, fade in layer by layer, and shift with the mouse.
+  function scatterDoodles() {
+    const box = document.createElement('div');
+    box.className = 'doodles';
+    const depths = [.45, .8, 1.2];
+    const layers = depths.map((depth, k) => {
+      const l = document.createElement('div');
+      l.className = 'layer';
+      l.style.animationDelay = .15 + k * .35 + 's';
+      box.append(l);
+      return l;
+    });
+    for (let i = 0; i < 30; i++) {
+      const k = i % 3, depth = depths[k], name = pick(DOODLES);
+      let x, y;
+      do { x = rand(2, 95); y = rand(3, 92); } while (x > 30 && x < 70 && y > 14 && y < 86);
+      const el = icon(name, Math.round(rand(14, 24) * depth + 8));
+      el.style.left = x + '%';
+      el.style.top = y + '%';
+      el.style.color = `rgba(${TINT[name] || '236, 239, 245'}, ${(.05 + .08 * depth).toFixed(3)})`;
+      el.style.setProperty('--r0', Math.round(rand(-30, 30)) + 'deg');
+      el.style.setProperty('--r1', Math.round(rand(-30, 30)) + 'deg');
+      el.style.setProperty('--dx', Math.round(rand(-14, 14) * depth) + 'px');
+      el.style.setProperty('--dy', Math.round(rand(-18, 8) * depth) + 'px');
+      el.style.setProperty('--d', rand(7, 14).toFixed(1) + 's');
+      el.style.setProperty('--t', rand(2.5, 5).toFixed(1) + 's');
+      el.style.animationDelay = -rand(0, 10).toFixed(1) + 's';
+      layers[k].append(el);
+    }
+    $('power').prepend(box);
+    if (calm) return;
+    $('power').addEventListener('mousemove', e => {
+      const nx = e.clientX / innerWidth - .5, ny = e.clientY / innerHeight - .5;
+      layers.forEach((l, k) => { l.style.translate = `${-nx * 26 * depths[k]}px ${-ny * 18 * depths[k]}px`; });
+    });
+  }
+
+  // Every so often while you watch, something wanders across the screen.
+  const BIRDS = [() => icon('pigeon'), () => icon('dove-b'), () => pic('dove-peace.png'), () => pic('dove-a.png')];
+  const CAMEOS = {
+    bird() {
+      const c = document.createElement('div');
+      c.className = 'critter fly';
+      c.style.top = rand(10, 30) + 'vh';
+      c.style.setProperty('--dur', rand(6, 9) + 's');
+      const i = Math.floor(Math.random() * BIRDS.length), bird = BIRDS[i]();
+      if (i === 1) bird.classList.add('flip'); // this dove faces right; the others fly right to left
+      c.append(bird);
+      return c;
+    },
+    catmouse() {
+      const c = document.createElement('div');
+      const cat = pic('cat.png');
+      cat.className = 'peek';
+      const mouse = icon('mouse');
+      mouse.classList.add('scurry');
+      c.append(cat, mouse);
+      return c;
+    },
+    rabbit() {
+      const c = document.createElement('div');
+      c.className = 'critter hop';
+      c.style.bottom = rand(7, 14) + 'vh';
+      c.style.setProperty('--dur', rand(8, 11) + 's');
+      c.append(icon('rabbit'));
+      return c;
+    },
+    paws() {
+      const c = document.createElement('div');
+      const y = innerHeight * rand(.72, .84);
+      for (let i = 0, x = innerWidth * .05; x < innerWidth * .95; i++, x += 58) {
+        const p = icon('paw-print');
+        p.classList.add('paw');
+        p.style.left = x + 'px';
+        p.style.top = y + (i % 2 ? -10 : 10) + 'px';
+        p.style.animationDelay = i * .28 + 's';
+        c.append(p);
+      }
+      return c;
+    },
+  };
+
+  function cameo(kind) {
+    if (kind === 'pigeon' || kind === 'dove') kind = 'bird';
+    const el = CAMEOS[CAMEOS[kind] ? kind : pick(Object.keys(CAMEOS))]();
+    $('critters').append(el);
+    setTimeout(() => el.remove(), 14000);
+  }
+  window.__cameo = cameo; // summon one from DevTools: __cameo('bird' | 'rabbit' | 'paws' | 'catmouse')
+
+  let cameoTimer = 0;
+  function scheduleCameos() {
+    clearTimeout(cameoTimer); // turning the TV on again doesn't start a second round
+    cameoTimer = setTimeout(() => {
+      const busy = guideOpen() || searchOpen() || banner.classList.contains('on');
+      if (!busy && !document.hidden) cameo();
+      scheduleCameos();
+    }, rand(6, 14) * 60000);
+  }
+
+  function fireworks(x, y) {
+    ['var(--accent)', '#ffd166', '#ff7eb6'].forEach((color, i) => {
+      const b = icon('fireworks');
+      b.classList.add('burst');
+      b.style.left = x + rand(-26, 26) + 'px';
+      b.style.top = y + rand(-20, 6) + 'px';
+      b.style.color = color;
+      b.style.setProperty('--r', Math.round(rand(-20, 20)) + 'deg');
+      b.style.animationDelay = i * .12 + 's';
+      b.addEventListener('animationend', () => b.remove());
+      tv.append(b);
+    });
+    // a couple of hearts float up too; now and then one is the anatomical heart
+    for (let i = 0; i < 2; i++) {
+      const h = icon(Math.random() < .17 ? 'heart-a' : 'heart-b');
+      h.classList.add('float-heart');
+      h.style.left = x + rand(-34, 34) + 'px';
+      h.style.top = y + rand(-6, 10) + 'px';
+      h.style.animationDelay = .2 + i * .25 + 's';
+      h.addEventListener('animationend', () => h.remove());
+      tv.append(h);
+    }
+  }
+
+  // The animated fireworks, for starting a party or finding the host.
+  function celebrate() {
+    const el = pic('fireworks-anim.gif');
+    el.className = 'celebrate gif-lines';
+    el.addEventListener('animationend', () => el.remove());
+    tv.append(el);
+  }
+
+  // Power screen: a satellite circling the logo on a tilted orbit, passing behind it on the far side.
+  // startOrbit gets it going again when the TV is switched off (sleep timer, phone remote).
+  let startOrbit = () => {};
+  (() => {
+    const sat = $('p-sat'), tilt = -18 * Math.PI / 180, cos = Math.cos(tilt), sin = Math.sin(tilt);
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    function frame(t) {
+      if ($('power').classList.contains('off')) return;
+      const a = still ? 0.6 : t / 9000 * 2 * Math.PI;
+      const ex = Math.cos(a) * 118, ey = Math.sin(a) * 30, front = ey > 0;
+      sat.style.transform = `translate(${ex * cos - ey * sin}px, ${ex * sin + ey * cos}px) scale(${front ? 1.15 : .7})`;
+      sat.style.zIndex = front ? 4 : 1;
+      sat.style.opacity = front ? 1 : .4;
+      if (!still) requestAnimationFrame(frame);
+    }
+    startOrbit = () => requestAnimationFrame(frame);
+    startOrbit();
+  })();
+
+  /* ---------- boot ---------- */
+  (async () => {
+    const status = $('power-status'), btn = $('power-btn');
+    scatterDoodles();
+    try {
+      await loadLineup();
+    } catch {
+      status.textContent = 'Could not load the channel lineup. Is the server running?';
+      return;
+    }
+    if (!window.Hls) status.textContent = 'Video library missing (public/vendor/hls.min.js).';
+    else status.textContent = `${channels.length} channels`;
+
+    const v = store.get('vol');
+    if (v !== null && !isNaN(Number(v))) vol.value = v;
+    video.muted = store.get('muted') === '1';
+    applyVolume(false);
+    renderParty();
+
+    btn.disabled = false;
+    btn.focus();
+    btn.addEventListener('click', () => {
+      $('power').classList.add('off');
+      tune(byId.get(store.get('ch')) || channels[0]);
+      showControls();
+      reportRemote();
+      scheduleCameos();
+    });
+  })();
+})();
+</script>
+</body>
+</html>
